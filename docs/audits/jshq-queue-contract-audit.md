@@ -1,5 +1,11 @@
 # JSHQ Queue, Agent API, Submission Authorization, and Lifecycle Contract Audit
 
+> **Status (2026-11-29):** Section 1.3's P0 document/URL/pause/sort items and the P1 approved-job
+> archiving/liveness item are fixed in #68, except the agent-key approval block (kept by policy). Section 3 (a separate
+> per-job submission grant) is **superseded**: jobpilot `docs/ownership-boundary.md` makes approval in JSHQ the
+> authorization. Open from this audit: generated-filename collision, archive resurrection in `save_job`,
+> `requisition_id`/dedup, idempotent application-result writeback, and an unconfirmed-submission state.
+
 - **Repository audited:** `smaniktahla/jobsearchHQ` (commit `1fe75c9` on `main`)
 - **Audit date:** 2026-11-24 (Eastern)
 - **Audit mode:** Offline static code audit only; no code modified, no live services called, no runtime state or personal data included.
