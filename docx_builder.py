@@ -140,6 +140,16 @@ def _name_prefix(name: str) -> str:
     return f"{safe} - " if safe else ""
 
 
+def _job_out_dir(user_id: str, job_id: str) -> Path:
+    """generated/{job_id}/: one folder per job, so two jobs with the same company and title (reposts,
+    multi-location requisitions) can't overwrite each other's files. File names stay human-readable."""
+    import storage as _storage
+    base = _storage.get_generated_dir(user_id) if user_id else GENERATED_DIR
+    out = base / job_id if job_id else base
+    out.mkdir(parents=True, exist_ok=True)
+    return out
+
+
 def _resume_filename(company: str, title: str, author_name: str = "") -> str:
     safe_company = re.sub(r"[^\w\s-]", "", company or "Company")[:40].strip()
     safe_title = re.sub(r"[^\w\s-]", "", title or "Position")[:50].strip()
@@ -162,8 +172,7 @@ def generate_resume_docx(tailored_text: str, job_id: str, user_id: str = "", com
     Returns the path to the generated file.
     """
     import storage as _storage
-    out_dir = _storage.get_generated_dir(user_id) if user_id else GENERATED_DIR
-    out_dir.mkdir(parents=True, exist_ok=True)
+    out_dir = _job_out_dir(user_id, job_id)
 
     # A user-uploaded template takes over formatting; fall back to the built-in layout on any error.
     if user_id:
@@ -369,9 +378,7 @@ def generate_cover_letter_docx(
     Generate a professional cover letter .docx.
     Clean business letter format matching the resume's Calibri style.
     """
-    import storage as _storage
-    out_dir = _storage.get_generated_dir(user_id) if user_id else GENERATED_DIR
-    out_dir.mkdir(parents=True, exist_ok=True)
+    out_dir = _job_out_dir(user_id, job_id)
 
     doc = Document()
 

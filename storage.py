@@ -74,8 +74,22 @@ def save_job(user_id: str, job: Job) -> None:
     for field in data:
         setattr(job, field, getattr(clean, field))
     path = get_user_dir(user_id) / "jobs" / f"{job.id}.json"
-    path.write_text(json.dumps(data, indent=2))
+    archived = get_archive_dir(user_id) / f"{job.id}.json"
+    if not path.exists() and archived.exists():
+        # load_job falls back to the archive, so an edit to an archived job (a status change from a
+        # rejection email, an agent log entry) must stay archived. Only unarchive_job() brings a job back.
+        _atomic_write(archived, json.dumps(data, indent=2))
+        update_dedup_index(user_id, job, archived=True)
+        return
+    _atomic_write(path, json.dumps(data, indent=2))
     update_dedup_index(user_id, job, archived=False)
+
+
+def _atomic_write(path: Path, text: str) -> None:
+    """Write via a temp file + rename, so a crash mid-write never leaves a truncated job file."""
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+    tmp.write_text(text)
+    os.replace(tmp, path)
 
 
 def load_job(user_id: str, job_id: str) -> Job | None:
@@ -218,8 +232,35 @@ def _dedup_index_path(user_id: str) -> Path:
     return get_user_dir(user_id) / "dedup_index.json"
 
 
+# Query parameters that only track where a click came from. Everything else is kept: many boards carry
+# the posting identity in the query (Indeed ?jk=, LinkedIn ?currentJobId=, Greenhouse ?gh_jid=).
+_TRACKING_PARAMS = {"trk", "trkinfo", "refid", "trackingid", "src", "source", "ref", "referrer", "gclid", "fbclid",
+                    "mc_cid", "mc_eid", "lipi", "midtoken", "midsig", "eid", "originalsubdomain", "from", "alid", "ebp", "geoid"}
+
+
 def _normalize_url(url: str) -> str:
-    return url.strip().rstrip("/").lower()
+    """Canonical form for duplicate detection: no scheme, no www., no fragment, no tracking parameters
+    (utm_* and the list above), remaining parameters sorted. Idempotent, so already-normalized keys stay stable."""
+    from urllib.parse import urlsplit, parse_qsl, urlencode
+    u = (url or "").strip().lower()
+    if not u:
+        return ""
+    if "://" not in u:
+        u = "https://" + u
+    try:
+        parts = urlsplit(u)
+    except ValueError:
+        return (url or "").strip().rstrip("/").lower()
+    host = parts.netloc[4:] if parts.netloc.startswith("www.") else parts.netloc
+    query = sorted((k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True)
+                   if not k.startswith("utm_") and k not in _TRACKING_PARAMS)
+    key = host + parts.path.rstrip("/")
+    return key + ("?" + urlencode(query) if query else "")
+
+
+def _normalize_requisition(company: str, requisition_id: str) -> str:
+    req = re.sub(r"\s+", "", (requisition_id or "").lower())
+    return f"{(company or '').strip().lower()}|{req}" if req and (company or "").strip() else ""
 
 
 def _normalize_title_company(title: str, company: str) -> str:
@@ -230,13 +271,15 @@ def dedup_entry(job: Job, archived: bool = False) -> dict:
     return {
         "id": job.id,
         "url_key": _normalize_url(job.url) if job.url else "",
+        "ats_key": _normalize_url(job.ats_url) if job.ats_url else "",
+        "req_key": _normalize_requisition(job.company, job.requisition_id),
         "title_key": _normalize_title_company(job.title, job.company),
         "archived": archived,
         **({"intake_fingerprint": job.intake_fingerprint} if job.intake_fingerprint else {}),
     }
 
 
-def load_dedup_index(user_id: str) -> list[dict]:
+def _load_dedup_raw(user_id: str) -> list[dict]:
     path = _dedup_index_path(user_id)
     if not path.exists():
         return []
@@ -246,13 +289,28 @@ def load_dedup_index(user_id: str) -> list[dict]:
         return []
 
 
+def load_dedup_index(user_id: str) -> list[dict]:
+    path = _dedup_index_path(user_id)
+    if not path.exists():
+        return []
+    try:
+        index = json.loads(path.read_text())
+    except Exception:
+        return []
+    for e in index:   # entries written before URL canonicalization: compare in the current form
+        for k in ("url_key", "ats_key"):
+            if e.get(k):
+                e[k] = _normalize_url(e[k])
+    return index
+
+
 def _save_dedup_index(user_id: str, index: list[dict]) -> None:
     ensure_user_dirs(user_id)
     _dedup_index_path(user_id).write_text(json.dumps(index, indent=2))
 
 
 def update_dedup_index(user_id: str, job: Job, archived: bool = False) -> None:
-    index = load_dedup_index(user_id)
+    index = _load_dedup_raw(user_id)
     index = [e for e in index if e.get("id") != job.id]
     index.append(dedup_entry(job, archived=archived))
     _save_dedup_index(user_id, index)
@@ -278,16 +336,20 @@ def load_intake_dedup_index(user_id: str) -> list[dict]:
 def find_in_dedup_index(
     index: list[dict], title: str, company: str, url: str, *,
     intake_fingerprint: str = "", require_complete_title: bool = False,
+    ats_url: str = "", requisition_id: str = "",
 ) -> dict | None:
-    """Match a candidate scrape result against a preloaded dedup index (by URL first,
-    then title+company). Callers loop many candidates per index load, so the index
-    is passed in rather than reloaded per call."""
-    url_key = _normalize_url(url) if url else ""
+    """Match a candidate scrape result against a preloaded dedup index (by URL — listing or ATS link, either
+    way round — then employer requisition id, then title+company). Callers loop many candidates per index
+    load, so the index is passed in rather than reloaded per call."""
+    urls = {k for k in (_normalize_url(url) if url else "", _normalize_url(ats_url) if ats_url else "") if k}
+    req_key = _normalize_requisition(company, requisition_id)
     title_key = ""
     if not require_complete_title or (title.strip() and company.strip()):
         title_key = _normalize_title_company(title, company)
     for e in index:
-        if url_key and e.get("url_key") == url_key:
+        if urls and (e.get("url_key") in urls or e.get("ats_key") in urls):
+            return e
+        if req_key and e.get("req_key") == req_key:
             return e
         if title_key and e.get("title_key") == title_key:
             return e

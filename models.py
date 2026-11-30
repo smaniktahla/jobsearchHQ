@@ -211,6 +211,7 @@ class Job(BaseModel):
     notes: str = ""
     ats_url: str = ""          # direct ATS portal URL (set by dispatch.js)
     requisition_id: str = ""
+    submissions: list["SubmissionRecord"] = Field(default_factory=list)
     intake_fingerprint: str = ""  # retry identity for agent submissions
     review_status: ReviewStatus = ReviewStatus.PENDING  # human go/no-go decision
     agent_log: list[AgentEvent] = []
@@ -337,6 +338,13 @@ class Job(BaseModel):
         return (self.ats_url or self.url or "").strip()
 
     @property
+    def submission_unconfirmed(self) -> bool:
+        """The latest executor report says a submission happened but its confirmation was not seen.
+        Held out of the queue (re-submitting could apply twice) until confirmed or cleared."""
+        last = next((r for r in reversed(self.submissions) if r.outcome in ("confirmed", "unconfirmed", "not_submitted")), None)
+        return bool(last and last.outcome == "unconfirmed" and self.status != JobStatus.APPLIED)
+
+    @property
     def ready_to_apply(self) -> bool:
         """True when the job has a score, generated docs, the user has approved it,
         and it hasn't been actioned yet. review_status must be explicit APPROVED —
@@ -348,6 +356,7 @@ class Job(BaseModel):
             and not self.ai_skipped
             and (self.posting_status or "").strip().lower() != "closed"
             and not self.applied_at
+            and not self.submission_unconfirmed
             and self.status not in (
                 JobStatus.APPLIED, JobStatus.INTERVIEW,
                 JobStatus.OFFER, JobStatus.REJECTED, JobStatus.PASSED
@@ -365,12 +374,32 @@ class Job(BaseModel):
 
 
 class ApplicationResult(BaseModel):
-    """Written back by the agent after attempting to submit an application."""
+    """Written back by the agent after attempting to submit an application.
+    With idempotency_key (JobPilot: "{job}:{run}:{outcome}") a repeat of the same report is a no-op.
+    outcome: "confirmed" (the default meaning: mark applied), "unconfirmed" (submitted, confirmation not seen:
+    recorded and held out of the ready-queue, never marked applied), "not_submitted" (clears that hold)."""
     status: JobStatus = JobStatus.APPLIED
     notes: str = ""
     portal_url: str = ""
     applied_at: str = ""
     error: str = ""
+    run_id: str = ""
+    idempotency_key: str = ""
+    outcome: str = ""
+    evidence: dict = Field(default_factory=dict)
+
+
+class SubmissionRecord(BaseModel):
+    """One executor report about a submission attempt (JobPilot run), kept for audit and idempotency."""
+    idempotency_key: str = ""
+    run_id: str = ""
+    outcome: str = ""          # confirmed | unconfirmed | not_submitted
+    at: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
+    notes: str = ""
+    evidence: dict = Field(default_factory=dict)
+
+
+Job.model_rebuild()   # resolves the forward reference to SubmissionRecord
 
 
 class JobCreate(BaseModel):
