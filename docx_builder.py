@@ -458,3 +458,23 @@ def generate_cover_letter_docx(
     doc.save(str(filepath))
 
     return str(filepath)
+
+
+def render_cover_letter_files(job, user_id: str, config, only_missing: bool = True) -> int:
+    """Render a .docx for each of the job's cover letters (by default only those without a non-empty
+    file on disk) and record its path. Uses the stored letter text: no AI call. Returns how many were rendered.
+    The caller saves the job."""
+    rendered = 0
+    for letter in job.cover_letters:
+        if only_missing and letter.docx_path and Path(letter.docx_path).is_file() \
+                and Path(letter.docx_path).stat().st_size > 0:
+            continue
+        letter.docx_path = generate_cover_letter_docx(
+            content=letter.content, variant=letter.variant, job_id=job.id,
+            user_id=user_id, company=job.company, title=job.title,
+            author_name=config.author_name, author_location=config.author_location,
+            author_phone=config.author_phone,
+            author_email=config.smtp_user or config.follow_up_email,
+        )
+        rendered += 1
+    return rendered

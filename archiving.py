@@ -16,7 +16,7 @@ actively tracking silently disappears from the tracker view.
 import logging
 from datetime import datetime, timedelta, timezone
 
-from models import Job, JobStatus
+from models import Job, JobStatus, ReviewStatus
 import storage
 
 logger = logging.getLogger(__name__)
@@ -60,6 +60,8 @@ def below_tracking_threshold(job: Job, grace_cutoff: datetime, min_score: int) -
     if job.effective_total is None or job.effective_total >= min_score:
         return False
     if job.status not in SCORE_ARCHIVE_STATUSES:
+        return False
+    if job.review_status == ReviewStatus.APPROVED:   # approved by hand below the threshold: keep it queued
         return False
     updated = _parse_dt(job.updated_at)
     return updated is not None and updated < grace_cutoff
