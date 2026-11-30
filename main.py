@@ -104,8 +104,8 @@ def enrich_job(job: Job) -> dict:
     d["days_since_applied"] = job.days_since_applied
     d["ready_to_apply"] = job.ready_to_apply
     # Computed here because slim list responses drop cover_letters / tailored_resume.
-    d["has_resume"] = bool(job.tailored_resume_docx) and Path(job.tailored_resume_docx).exists()
-    d["has_cover_letters"] = bool(job.cover_letters)
+    d["has_resume"] = job.has_resume_file
+    d["has_cover_letters"] = job.has_cover_letter_files
     return d
 
 
@@ -326,10 +326,13 @@ def agent_ready_queue(request: Request):
     admin_id = get_admin_user_id()
     if not admin_id:
         raise HTTPException(503, "No admin user configured")
+    if storage.load_config(admin_id).job_search_paused:
+        # Paused means paused: the executor gets no work until the search is resumed.
+        return {"count": 0, "paused": True, "jobs": []}
     jobs = storage.load_all_jobs(admin_id)
     queue = [enrich_job(j) for j in jobs if j.ready_to_apply]
-    queue.sort(key=lambda j: (j.get("score") or {}).get("total", 0), reverse=True)
-    return {"count": len(queue), "jobs": queue}
+    queue.sort(key=lambda j: j.get("effective_total") or 0, reverse=True)
+    return {"count": len(queue), "paused": False, "jobs": queue}
 
 
 @app.get("/api/agent/jobs")
@@ -538,7 +541,7 @@ def get_apply_queue(user: User = Depends(get_current_user)):
     """Pre-filtered list of jobs that are ready_to_apply, sorted by score desc."""
     jobs = storage.load_all_jobs(user.id)
     queue = [enrich_job(j) for j in jobs if j.ready_to_apply]
-    queue.sort(key=lambda j: (j.get("score") or {}).get("total", 0), reverse=True)
+    queue.sort(key=lambda j: j.get("effective_total") or 0, reverse=True)
     return {"count": len(queue), "jobs": queue}
 
 
@@ -1611,8 +1614,8 @@ def get_job_status(job_id: str, user: User = Depends(get_current_user)):
         "status": job.status,
         "market_lane": job.market_lane,
         "score": job.effective_total, "model_score": job.score.total if job.score else None, "score_is_user": job.score_override is not None,
-        "has_resume": bool(job.tailored_resume_docx),
-        "has_cover_letters": len(job.cover_letters) > 0,
+        "has_resume": job.has_resume_file,
+        "has_cover_letters": job.has_cover_letter_files,
         "ready_to_apply": job.ready_to_apply,
         "applied_at": job.applied_at,
         "follow_up_due": job.follow_up_due,

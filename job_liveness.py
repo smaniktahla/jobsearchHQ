@@ -21,7 +21,7 @@ import httpx
 
 import company_site_search
 import storage
-from models import Job, JobStatus
+from models import Job, JobStatus, ReviewStatus
 
 logger = logging.getLogger(__name__)
 
@@ -159,7 +159,8 @@ def _due(job: Job, now: datetime, min_score: int = 0) -> bool:
         return False
     if job.posting_reason.startswith(MANUAL_REASON):   # set by hand; the nightly check must not overrule it
         return False
-    if job.effective_total is None or job.effective_total < min_score:
+    # Approved jobs are in JobPilot's queue whatever their score, so their postings are always checked.
+    if job.review_status != ReviewStatus.APPROVED and (job.effective_total is None or job.effective_total < min_score):
         return False
     if not job.posting_checked_at:
         return True

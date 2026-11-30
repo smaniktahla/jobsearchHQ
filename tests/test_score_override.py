@@ -76,8 +76,9 @@ def test_unscored_job_has_no_effective_total():
 def _ready(j, tmp_path):
     docx = tmp_path / "resume.docx"; docx.write_text("x")
     j.review_status = ReviewStatus.APPROVED
+    j.url = "https://jobs.example.com/1"
     j.tailored_resume_docx = str(docx)
-    j.cover_letters = [CoverLetter(job_id=j.id, variant="direct", content="hi")]
+    j.cover_letters = [CoverLetter(job_id=j.id, variant="direct", content="hi", docx_path=str(docx))]
     return j
 
 
@@ -104,9 +105,9 @@ def test_archiving_uses_the_users_score():
 def test_auto_approve_uses_the_users_score(tmp_path):
     docx = tmp_path / "r.docx"; docx.write_text("x")
     def eligible(total, user=None):
-        j = scored_job(total); j.status = JobStatus.SCORED
+        j = scored_job(total, url="https://jobs.example.com/1"); j.status = JobStatus.SCORED
         j.tailored_resume_docx = str(docx)
-        j.cover_letters = [CoverLetter(job_id=j.id, variant="direct", content="hi")]
+        j.cover_letters = [CoverLetter(job_id=j.id, variant="direct", content="hi", docx_path=str(docx))]
         if user is not None:
             j.set_user_score(user)
         return auto_approve.is_eligible(j, 8)

@@ -7,7 +7,6 @@ whichever of the two is missing; a job is not ready to apply without both.
 import logging
 import threading
 from datetime import datetime, timezone
-from pathlib import Path
 
 import ai_router
 import docx_builder
@@ -27,11 +26,12 @@ _cancel: dict[str, threading.Event] = {}  # user_id -> set to stop the current r
 
 
 def _has_resume(job) -> bool:
-    return bool(job.tailored_resume_docx and Path(job.tailored_resume_docx).exists())
+    return job.has_resume_file
 
 
 def _has_letters(job) -> bool:
-    return bool(job.cover_letters)
+    """Letters exist AND each has its rendered .docx on disk."""
+    return job.has_cover_letter_files
 
 
 def find_missing(user_id: str, threshold: int) -> list:
@@ -109,17 +109,11 @@ def generate_missing(user_id: str, threshold: int, limit: int | None = None) -> 
                         job.tailored_resume, job.id, user_id, job.company, job.title
                     )
                     storage.save_job(user_id, job)  # keep the resume even if the letters fail
+                if not job.cover_letters:
+                    job.cover_letters = scoring.generate_cover_letters(job, user_id)
                 if not _has_letters(job):
-                    letters = scoring.generate_cover_letters(job, user_id)
-                    for letter in letters:
-                        letter.docx_path = docx_builder.generate_cover_letter_docx(
-                            content=letter.content, variant=letter.variant, job_id=job.id,
-                            user_id=user_id, company=job.company, title=job.title,
-                            author_name=config.author_name, author_location=config.author_location,
-                            author_phone=config.author_phone,
-                            author_email=config.smtp_user or config.follow_up_email,
-                        )
-                    job.cover_letters = letters
+                    # Letter text without a file (older nightly runs stored text only): render, no AI call.
+                    docx_builder.render_cover_letter_files(job, user_id, config)
                     storage.save_job(user_id, job)
                 generated.append({"id": job.id, "company": job.company, "title": job.title,
                                   "total": job.effective_total})
