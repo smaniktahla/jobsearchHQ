@@ -43,7 +43,7 @@ from auth import (
 import local_users
 from pydantic import BaseModel
 from models import (
-    ReviewStatus, AgentEvent, AgentEventType, AppConfig, ApplicationResult,
+    ReviewStatus, AgentEvent, AgentEventType, AppConfig, ApplicationResult, SubmissionRecord,
     EmailCompose, EmailRecord, IntakeSource, Job, JobCreate,
     JobStatus, JobUpdate, MarketLane, ProfileUpdate, User,
 )
@@ -106,6 +106,7 @@ def enrich_job(job: Job) -> dict:
     # Computed here because slim list responses drop cover_letters / tailored_resume.
     d["has_resume"] = job.has_resume_file
     d["has_cover_letters"] = job.has_cover_letter_files
+    d["submission_unconfirmed"] = job.submission_unconfirmed
     return d
 
 
@@ -613,8 +614,24 @@ def create_job(data: JobCreate, user: User = Depends(get_current_user)):
         url=data.url, source=data.source, pay_range=data.pay_range,
         notes=data.notes, intake_source=IntakeSource.MANUAL_PASTE,
     )
+    existing = _existing_duplicate(user.id, job)
+    if existing:
+        return existing
     storage.save_job(user.id, job)
     return enrich_job(job)
+
+
+def _existing_duplicate(user_id: str, job: Job) -> dict | None:
+    """Manual intake: if this posting is already tracked (active or archived), return that job, marked
+    duplicate=True, instead of creating a second copy that could be applied to twice."""
+    match = storage.find_in_dedup_index(storage.load_intake_dedup_index(user_id), job.title, job.company, job.url,
+                                        require_complete_title=True, ats_url=job.ats_url, requisition_id=job.requisition_id)
+    existing = storage.load_job(user_id, match["id"]) if match else None
+    if not existing:
+        return None
+    d = enrich_job(existing)
+    d["duplicate"] = True
+    return d
 
 
 def _build_intake_job(source: str, parsed: dict, *, title: str = "", company: str = "", url: str = "") -> Job:
@@ -652,6 +669,9 @@ def intake_job(
         raise HTTPException(400, "No input provided")
     job = _build_intake_job(source, process_intake(source, raw_input))
     _extract_intake_metadata(job, user.id)
+    existing = _existing_duplicate(user.id, job)
+    if existing:
+        return existing
     storage.save_job(user.id, job)
     return enrich_job(job)
 
@@ -674,6 +694,7 @@ def _agent_intake_duplicate(user_id: str, index: list[dict], job: Job) -> dict |
     match = storage.find_in_dedup_index(
         index, job.title, job.company, job.url,
         intake_fingerprint=job.intake_fingerprint, require_complete_title=True,
+        ats_url=job.ats_url, requisition_id=job.requisition_id,
     )
     existing = storage.load_job(user_id, match["id"]) if match else None
     if existing:
@@ -1654,6 +1675,49 @@ def get_application_package(job_id: str, user: User = Depends(get_current_user))
 
 # ── Application result write-back ─────────────────────────────────────────────
 
+_application_result_lock = threading.Lock()
+_EVIDENCE_KEYS = 20
+_EVIDENCE_LEN = 2000
+
+
+def _apply_application_result(user_id: str, job_id: str, result: ApplicationResult) -> Job:
+    """Record an executor's application result. Idempotent by idempotency_key (a repeat returns the job
+    unchanged). outcome=unconfirmed records the attempt and holds the job out of the ready-queue without
+    marking it applied; outcome=not_submitted clears that hold. The lock makes check-and-record atomic
+    against a concurrent retry of the same report."""
+    outcome = (result.outcome or "").strip().lower()
+    if outcome not in ("", "confirmed", "unconfirmed", "not_submitted"):
+        raise HTTPException(400, "outcome must be confirmed, unconfirmed or not_submitted")
+    with _application_result_lock:
+        job = storage.load_job(user_id, job_id)
+        if not job:
+            raise HTTPException(404, "Job not found")
+        key = (result.idempotency_key or "").strip()
+        if key and any(r.idempotency_key == key for r in job.submissions):
+            return job
+        evidence = {str(k)[:100]: (v[:_EVIDENCE_LEN] if isinstance(v, str) else v)
+                    for k, v in list((result.evidence or {}).items())[:_EVIDENCE_KEYS]}
+        if key or outcome or result.run_id:
+            job.submissions.append(SubmissionRecord(idempotency_key=key, run_id=result.run_id, outcome=outcome or "confirmed",
+                                                    notes=result.notes[:_EVIDENCE_LEN], evidence=evidence))
+        if outcome in ("", "confirmed") and not (result.status == job.status == JobStatus.APPLIED):
+            job.update_status(result.status, applied_date=result.applied_at)
+        if result.notes:
+            label = {"unconfirmed": "Submitted, confirmation not seen: ", "not_submitted": "Not submitted: "}.get(outcome, "")
+            note = label + result.notes
+            job.notes = (job.notes + "\n" + note).strip() if job.notes else note
+        if result.portal_url:
+            portal_note = f"Portal: {result.portal_url}"
+            job.follow_up.notes = (
+                job.follow_up.notes + "\n" + portal_note
+            ).strip() if job.follow_up.notes else portal_note
+        if result.error:
+            job.notes = (job.notes + f"\nAutomation error: {result.error}").strip()
+        job.updated_at = datetime.now(timezone.utc).isoformat()
+        storage.save_job(user_id, job)
+        return job
+
+
 @app.post("/api/jobs/{job_id}/application-result")
 def record_application_result(
     job_id: str,
@@ -1661,22 +1725,7 @@ def record_application_result(
     user: User = Depends(get_current_user),
 ):
     """Called by Claude after attempting to submit an application."""
-    job = storage.load_job(user.id, job_id)
-    if not job:
-        raise HTTPException(404, "Job not found")
-    job.update_status(result.status, applied_date=result.applied_at)
-    if result.notes:
-        job.notes = (job.notes + "\n" + result.notes).strip() if job.notes else result.notes
-    if result.portal_url:
-        portal_note = f"Portal: {result.portal_url}"
-        job.follow_up.notes = (
-            job.follow_up.notes + "\n" + portal_note
-        ).strip() if job.follow_up.notes else portal_note
-    if result.error:
-        job.notes = (job.notes + f"\nAutomation error: {result.error}").strip()
-    job.updated_at = datetime.now(timezone.utc).isoformat()
-    storage.save_job(user.id, job)
-    return enrich_job(job)
+    return enrich_job(_apply_application_result(user.id, job_id, result))
 
 
 # ── Agent: ATS URL + event log ────────────────────────────────────────────────
@@ -1906,22 +1955,7 @@ def agent_record_application_result(job_id: str, result: ApplicationResult, requ
     if not key or not verify_agent_api_key(key):
         raise HTTPException(401, "Invalid or missing API key")
     admin_id = get_admin_user_id()
-    job = storage.load_job(admin_id, job_id)
-    if not job:
-        raise HTTPException(404, "Job not found")
-    job.update_status(result.status, applied_date=result.applied_at)
-    if result.notes:
-        job.notes = (job.notes + "\n" + result.notes).strip() if job.notes else result.notes
-    if result.portal_url:
-        portal_note = f"Portal: {result.portal_url}"
-        job.follow_up.notes = (
-            job.follow_up.notes + "\n" + portal_note
-        ).strip() if job.follow_up.notes else portal_note
-    if result.error:
-        job.notes = (job.notes + f"\nAutomation error: {result.error}").strip()
-    job.updated_at = datetime.now(timezone.utc).isoformat()
-    storage.save_job(admin_id, job)
-    return enrich_job(job)
+    return enrich_job(_apply_application_result(admin_id, job_id, result))
 
 
 @app.patch("/api/agent/jobs/{job_id}/review")
