@@ -282,6 +282,8 @@ def get_schedule_status(user_id: str) -> dict:
         "search_location": config.scheduled_search_location,
         "search_results_wanted": config.scheduled_search_results,
         "search_hours_old": config.scheduled_search_hours_old,
+        "search_job_type": config.scheduled_search_job_type,
+        "search_tracks": [track.model_dump() for track in config.scheduled_search_tracks],
     }
 
 
@@ -357,34 +359,58 @@ def run_daily_pipeline(user_id: str) -> dict:
         run_log["errors"].append(f"Email alerts: {str(e)}")
 
     # ── Step 1b: Search job boards ───────────────────────────────────────────────
-    search_terms = [t.strip() for t in config.scheduled_search_terms if t.strip()]
-    if not search_terms:
+    primary_modes = jobspy_search.modes_from_flags(
+        config.scheduled_search_remote, config.scheduled_search_hybrid, config.scheduled_search_onsite
+    )
+    primary_searches = [
+        (t.strip(), config.scheduled_search_job_type, primary_modes, None, config.scheduled_company_sites)
+        for t in config.scheduled_search_terms if t.strip()
+    ]
+    searches = []
+    for track in config.scheduled_search_tracks:
+        modes = [] if track.work_mode == "any" else [track.work_mode]
+        if config.scheduled_search_sites:
+            searches.extend(
+                (term, track.job_type, modes, track, [])
+                for term in dict.fromkeys(t.strip() for t in track.terms) if term
+            )
+    # A new listing that matches several searches gets one record. Give explicit
+    # pipelines first claim, in configured order; do not move existing jobs.
+    searches.extend(primary_searches)
+    if not searches:
         logger.warning(f"No search terms configured for user {user_id}, skipping search")
         run_log["errors"].append("No search terms configured")
         _save_run_log(run_log)
         return run_log
 
-    for term in search_terms:
+    for term, job_type, modes, track, company_sites in searches:
+        track_name = track.name if track else "Primary"
         try:
             req = jobspy_search.JobSearchRequest(
                 search_term=term,
                 location=config.scheduled_search_location,
                 sites=config.scheduled_search_sites,
-                company_sites=config.scheduled_company_sites,
+                company_sites=company_sites,
                 results_wanted=config.scheduled_search_results,
                 hours_old=config.scheduled_search_hours_old,
-                is_remote=config.scheduled_search_remote,
-                work_modes=jobspy_search.modes_from_flags(
-                    config.scheduled_search_remote, config.scheduled_search_hybrid, config.scheduled_search_onsite),
+                is_remote=modes == ["remote"],
+                work_modes=modes,
+                job_type=job_type,
                 linkedin_fetch_description=True,
                 skip_existing=True,
             )
+            if track:
+                req._pipeline_id = track.id
+                req._pipeline_name = track.name
+                req._pipeline_resume_lane = track.resume_lane
             result = jobspy_search.run_search(req, user_id)
             created_ids = [j["id"] for j in result.created]
             all_created_ids.extend(created_ids)
 
             run_log["search_results"].append({
                 "term": term,
+                "track": track_name,
+                "job_type": job_type,
                 "created": len(result.created),
                 "skipped": len(result.skipped),
                 "errors": len(result.errors),
@@ -396,7 +422,7 @@ def run_daily_pipeline(user_id: str) -> dict:
             )
         except Exception as e:
             logger.error(f"[{user_id}] Search failed for '{term}': {e}")
-            run_log["errors"].append(f"Search '{term}': {str(e)}")
+            run_log["errors"].append(f"Search '{track_name}: {term}': {str(e)}")
 
     # ── Step 2: Auto-score new jobs ────────────────────────────────────────────
     if config.auto_score_new_jobs and all_created_ids:
@@ -405,7 +431,7 @@ def run_daily_pipeline(user_id: str) -> dict:
             job = None
             try:
                 job = storage.load_job(user_id, job_id)
-                if not job or not job.raw_jd or len(job.raw_jd.strip()) < 200:
+                if not job or not config.allows_scheduled_processing(job) or not job.raw_jd or len(job.raw_jd.strip()) < 200:
                     continue
 
                 score_result = scoring.score_job(job, user_id)
@@ -438,7 +464,7 @@ def run_daily_pipeline(user_id: str) -> dict:
             job = None
             try:
                 job = storage.load_job(user_id, job_id)
-                if not job or not job.score:
+                if not job or not config.allows_scheduled_processing(job) or not job.score:
                     continue
                 if job.effective_total < threshold:
                     continue
@@ -495,7 +521,7 @@ def run_daily_pipeline(user_id: str) -> dict:
         try:
             # With auto-approve on, fill at least as many jobs per night as may be approved per day.
             per_run = max(BACKFILL_PER_RUN, config.auto_approve_daily_cap) if config.auto_approve_enabled else BACKFILL_PER_RUN
-            res = backfill.generate_missing(user_id, config.auto_generate_threshold, per_run)
+            res = backfill.generate_missing(user_id, config.auto_generate_threshold, per_run, scheduled_config=config)
             run_log["backfilled"] = res["generated"]
             run_log["errors"].extend(f"Backfill {e}" for e in res["errors"])
             logger.info(f"[{user_id}] Backfilled {len(res['generated'])} resumes, {res['remaining']} remaining")
@@ -508,7 +534,7 @@ def run_daily_pipeline(user_id: str) -> dict:
     if config.auto_research_enabled:
         try:
             res = research_batch.research_missing(
-                user_id, config.auto_research_threshold, config.auto_research_daily_cap)
+                user_id, config.auto_research_threshold, config.auto_research_daily_cap, scheduled_config=config)
             run_log["researched"] = res["researched"]
             run_log["errors"].extend(f"Research {e}" for e in res["errors"])
             if res["aborted"]:

@@ -376,8 +376,11 @@ def generate_cover_letters(job: Job, user_id: str = None) -> list[CoverLetter]:
     """Generate 3 cover letter variants for a scored job."""
     config = storage.load_config(user_id) if user_id else AppConfig()
 
-    resume_variant = (lanes.resolve(job, user_id)[0] if user_id else "") or "base"
+    chosen_lane, lane_source = lanes.resolve(job, user_id) if user_id else ("", "none")
+    resume_variant = chosen_lane or "base"
     resume_text = storage.load_resume_text(user_id, resume_variant)
+    if not resume_text and job.search_pipeline_id and lane_source in ("manual", "pipeline"):
+        raise ValueError(f"Upload a resume for the '{resume_variant}' lane before generating documents.")
     if not resume_text:
         resume_text = storage.load_resume_text(user_id, "base")
     if not resume_text:
@@ -482,8 +485,11 @@ def generate_tailored_resume(job: Job, user_id: str = None) -> str:
     """Generate a resume tailored to a specific job description."""
     config = storage.load_config(user_id) if user_id else AppConfig()
 
-    resume_variant = (lanes.resolve(job, user_id)[0] if user_id else "") or "base"
+    chosen_lane, lane_source = lanes.resolve(job, user_id) if user_id else ("", "none")
+    resume_variant = chosen_lane or "base"
     resume_text = storage.load_resume_text(user_id, resume_variant)
+    if not resume_text and job.search_pipeline_id and lane_source in ("manual", "pipeline"):
+        raise ValueError(f"Upload a resume for the '{resume_variant}' lane before generating documents.")
     if not resume_text:
         resume_text = storage.load_resume_text(user_id, "base")
     if not resume_text:

@@ -9,7 +9,7 @@ import math
 import threading
 import multiprocessing
 from datetime import datetime
-from pydantic import BaseModel
+from pydantic import BaseModel, PrivateAttr
 from jobspy import scrape_jobs
 
 from models import Job, JobStatus, MarketLane, IntakeSource
@@ -21,6 +21,10 @@ logger = logging.getLogger(__name__)
 
 
 class JobSearchRequest(BaseModel):
+    # Internal provenance is set by the scheduler, not by public search request JSON.
+    _pipeline_id: str = PrivateAttr("")
+    _pipeline_name: str = PrivateAttr("")
+    _pipeline_resume_lane: str = PrivateAttr("")
     search_term: str
     location: str = ""
     sites: list[str] = ["indeed", "linkedin", "google"]
@@ -174,8 +178,9 @@ def _run_board_search(req: JobSearchRequest, user_id: str, cancel: threading.Eve
         "description_format": "markdown",
     }
 
-    # Google Jobs needs its own search term with location baked in
-    if "google" in req.sites:
+    # Keep the legacy query for unfiltered Google searches. For a typed search,
+    # let JobSpy build the query: an explicit google_search_term overrides its type filter.
+    if "google" in req.sites and not req.job_type:
         remote_str = " remote" if remote_only else ""
         kwargs["google_search_term"] = f"{req.search_term}{remote_str} jobs near {req.location}"
 
@@ -218,6 +223,19 @@ def _run_board_search(req: JobSearchRequest, user_id: str, cancel: threading.Eve
             site = str(row.get("site", "")).strip()
 
             if not title:
+                continue
+
+            # Some boards ignore unsupported filters. Reject an explicit mismatch;
+            # unlabeled results can still be relevant if the board filtered upstream.
+            raw_types = row.get("job_type")
+            if isinstance(raw_types, str):
+                raw_types = raw_types.split(",")
+            board_types = (
+                {re.sub(r"[\s_-]+", "", str(getattr(t, "value", t)).lower()) for t in raw_types}
+                if isinstance(raw_types, (list, tuple)) else set()
+            ) & {"fulltime", "parttime", "contract", "internship", "temporary", "volunteer", "perdiem"}
+            if req.job_type and board_types and req.job_type not in board_types:
+                result.skipped.append({"id": "", "title": title, "company": company, "reason": "job type mismatch"})
                 continue
 
             # Skip duplicates
@@ -305,6 +323,9 @@ def _run_board_search(req: JobSearchRequest, user_id: str, cancel: threading.Eve
                 url=job_url,
                 source=f"jobspy_{site}",
                 intake_source=IntakeSource.API,
+                search_pipeline_id=req._pipeline_id,
+                search_pipeline_name=req._pipeline_name,
+                search_pipeline_resume_lane=req._pipeline_resume_lane,
                 raw_jd=raw_jd,
                 pay_range=pay_range,
                 market_lane=MarketLane.CONTRACT if job_type_raw == "contract" else MarketLane.CONTRACT,

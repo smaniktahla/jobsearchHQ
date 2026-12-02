@@ -84,6 +84,9 @@ def resolve(job, user_id: str, loaded: list[str] | None = None, use_override: bo
     override = getattr(job, "resume_lane_override", "") or ""
     if use_override and override in LANE_KEYS:
         return override, "manual"
+    pipeline_lane = job.search_pipeline_resume_lane
+    if pipeline_lane in LANE_KEYS:
+        return pipeline_lane, "pipeline"
     if loaded is None:
         loaded = loaded_keys(user_id)
     scored = (job.score.recommended_resume if job.score else "") or ""

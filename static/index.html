@@ -307,6 +307,9 @@ input,textarea,select{background:var(--surface2);border:1px solid var(--border);
       <button class="btn btn-ghost btn-sm" id="btn-cleanup-jds" onclick="cleanupJunkJDs()" title="Re-scrape jobs whose saved description looks broken (login walls, dead postings, thin stubs)">Clean Up Junk JDs</button>
       <span id="cleanup-jds-status" class="text-sm"></span>
       <input type="text" id="tracker-search" placeholder="Search company, title, or job ID..." oninput="renderTracker()" style="width:260px">
+      <label for="filter-pipeline" class="text-sm">Pipeline dashboard</label>
+      <select id="filter-pipeline" onchange="renderTracker()" style="width:auto"><option value="">All jobs</option><option value="primary">Primary &amp; other intake</option></select>
+      <span id="pipeline-dashboard-summary" class="text-sm text-dim" aria-live="polite"></span>
       <select id="filter-lane" onchange="loadTracker()" style="width:auto"><option value="">All resume lanes</option></select>
       <select id="filter-posting" onchange="renderTracker()" style="width:auto"><option value="">All Postings</option><option value="open">Open</option><option value="closed">Closed</option><option value="unchecked">Unchecked / Unknown</option></select>
       <select id="filter-docs" onchange="renderTracker()" style="width:auto" title="Required documents"><option value="">All Docs</option><option value="complete">Resume + cover letters</option><option value="missing_resume">Missing resume</option><option value="missing_letters">Missing cover letters</option><option value="missing_any">Missing any</option></select>
@@ -630,6 +633,16 @@ input,textarea,select{background:var(--surface2);border:1px solid var(--border);
       <div class="form-group"><label>Results Per Board</label><input type="number" id="cfg-sched-results" value="25" style="width:100px"></div>
       <div class="form-group"><label>Posted Within (hours)</label><input type="number" id="cfg-sched-hours" value="24" style="width:100px"></div>
       <div class="form-group">
+        <label for="cfg-sched-job-type">Primary board search job type</label>
+        <select id="cfg-sched-job-type">
+          <option value="">All Types</option>
+          <option value="fulltime">Full Time</option>
+          <option value="contract">Contract</option>
+          <option value="parttime">Part Time</option>
+        </select>
+        <div style="font-size:11px;color:var(--text-dim);margin-top:4px">Board filters depend on the source and do not filter company career sites or email alerts.</div>
+      </div>
+      <div class="form-group">
         <label>Work arrangement</label>
         <div class="flex gap-8" style="flex-wrap:wrap;margin-top:4px">
           <label style="display:inline-flex;align-items:center;gap:4px;font-size:13px"><input type="checkbox" id="cfg-sched-remote" checked style="width:auto" onchange="workModeToggle('cfg-sched',this)"> Remote only</label>
@@ -639,6 +652,31 @@ input,textarea,select{background:var(--surface2);border:1px solid var(--border);
         <div style="font-size:11px;color:var(--text-dim);margin-top:4px">Remote only is exclusive. Pick Hybrid and/or In-person for non-remote roles; none checked = any arrangement.</div>
       </div>
     </div>
+  </div>
+  <div class="card mb-16">
+    <div class="card-header">Additional Job Pipelines</div>
+    <p>Give each pipeline its own keywords, job type, work arrangement, and résumé lane. Pipelines share the daily schedule, boards, location and posting window. Additional pipelines require manual approval for JobPilot. Existing jobs keep their original pipeline.</p>
+    <div id="cfg-sched-tracks"></div>
+    <button type="button" class="btn" id="cfg-sched-track-add" onclick="addScheduledTrack()">Add Pipeline</button>
+    <button type="button" class="btn" onclick="addContractStarter()">Add Remote Contract Starter</button>
+    <template id="cfg-sched-track-template">
+      <fieldset class="form-group" style="margin-top:12px">
+        <legend>Search track</legend>
+        <label>Track name <input data-field="name" maxlength="80" placeholder="Remote contract gigs"></label>
+        <label>Keywords (one per line, up to 10) <textarea data-field="terms" rows="3"></textarea></label>
+        <label>Job type <select data-field="job_type">
+          <option value="">All Types</option><option value="fulltime">Full Time</option>
+          <option value="contract">Contract</option><option value="parttime">Part Time</option>
+        </select></label>
+        <label>Work arrangement <select data-field="work_mode">
+          <option value="remote">Remote only</option><option value="any">Any</option>
+          <option value="hybrid">Hybrid</option><option value="onsite">In-person</option>
+        </select></label>
+        <label>Résumé lane <select data-field="resume_lane"></select></label>
+        <label><input type="checkbox" data-field="auto_process" style="width:auto"> Use account auto-scoring, document generation, and research settings for this pipeline</label>
+        <button type="button" class="btn" data-action="remove">Remove pipeline</button>
+      </fieldset>
+    </template>
   </div>
   <div class="card mb-16">
     <div class="card-header">Tracking &amp; Posting Checks</div>
@@ -1447,6 +1485,14 @@ async function loadTracker(){
   else if(s)p.push('status='+s);
   if(p.length)u+='?'+p.join('&');
   trackerJobs=await api(u);
+  const pipelineStatus=await api('/api/scheduler/status').catch(()=>({}));
+  const selector=document.getElementById('filter-pipeline');
+  const selection=selector.value;
+  const pipelines=new Map(trackerJobs.filter(j=>j.search_pipeline_id).map(j=>[j.search_pipeline_id,j.search_pipeline_name]));
+  for(const track of pipelineStatus.search_tracks||[])pipelines.set(track.id,track.name);
+  selector.replaceChildren(new Option('All jobs',''),new Option('Primary & other intake','primary'));
+  for(const [id,name] of pipelines)selector.append(new Option(name,id));
+  selector.value=pipelines.has(selection)||selection==='primary'?selection:'';
   renderTracker();
   updateTrackerCountBadge(trackerJobs.length);
   // Auto-resume progress display if scoring is already running server-side
@@ -1468,7 +1514,11 @@ function renderTracker(){
   });
   const q=(document.getElementById('tracker-search')?.value||'').toLowerCase();
   const pf=document.getElementById('filter-posting')?.value||'';
-  const base=pf?trackerJobs.filter(j=>pf==='unchecked'?(j.posting_status!=='open'&&j.posting_status!=='closed'):j.posting_status===pf):trackerJobs;
+  const dashboard=document.getElementById('filter-pipeline')?.value||'';
+  const dashboardJobs=dashboard?trackerJobs.filter(j=>dashboard==='primary'?!j.search_pipeline_id:j.search_pipeline_id===dashboard):trackerJobs;
+  const counts=document.getElementById('pipeline-dashboard-summary');
+  if(counts)counts.textContent=dashboardJobs.length+' jobs · '+dashboardJobs.filter(j=>j.status==='new').length+' new · '+dashboardJobs.filter(j=>j.status==='interview').length+' interviewing';
+  const base=pf?dashboardJobs.filter(j=>pf==='unchecked'?(j.posting_status!=='open'&&j.posting_status!=='closed'):j.posting_status===pf):dashboardJobs;
   const df=document.getElementById('filter-docs')?.value||'';
   const dbase=df?base.filter(j=>df==='complete'?(j.has_resume&&j.has_cover_letters):df==='missing_resume'?!j.has_resume:df==='missing_letters'?!j.has_cover_letters:(!j.has_resume||!j.has_cover_letters)):base;
   const filtered=q?dbase.filter(j=>(j.company||'').toLowerCase().includes(q)||(j.title||'').toLowerCase().includes(q)||(j.id||'').toLowerCase().includes(q)):dbase;
@@ -1510,7 +1560,7 @@ async function fuAction(id,a){await api(`/api/jobs/${id}/${a==='done'?'mark-foll
 async function sendDigest(){try{const r=await api('/api/follow-ups/send-digest',{method:'POST'});alert(r.sent?`Sent! (${r.count})`:'No follow-ups due.')}catch(e){alert(e.message)}}
 // Job Detail
 async function showDetail(id){currentJobId=id;const j=await api('/api/jobs/'+id);currentJob=j;showView('detail');
-document.getElementById('detail-title').textContent=j.title||'(Untitled)';renderDetailPosting(j);document.getElementById('detail-company').textContent=j.company||'';const metaParts=[j.pay_range,j.source].filter(Boolean);if(j.url){metaParts.push(`<a href="${j.url.startsWith('http')?esc(j.url):'https://'+esc(j.url)}" target="_blank" rel="noopener" style="color:var(--accent)">${esc(j.url)}</a>`)}document.getElementById('detail-meta').innerHTML=metaParts.join(' · ');document.getElementById('detail-status').value=j.status;renderResumeLaneSelect(j);renderReadiness(j);document.getElementById('detail-jd').textContent=j.raw_jd;
+document.getElementById('detail-title').textContent=j.title||'(Untitled)';renderDetailPosting(j);document.getElementById('detail-company').textContent=j.company||'';const metaParts=[j.pay_range,j.source,j.search_pipeline_name].filter(Boolean).map(esc);if(j.url){metaParts.push(`<a href="${j.url.startsWith('http')?esc(j.url):'https://'+esc(j.url)}" target="_blank" rel="noopener" style="color:var(--accent)">${esc(j.url)}</a>`)}document.getElementById('detail-meta').innerHTML=metaParts.join(' · ');document.getElementById('detail-status').value=j.status;renderResumeLaneSelect(j);renderReadiness(j);document.getElementById('detail-jd').textContent=j.raw_jd;
 renderResearch(j.research);
 const ai=document.getElementById('detail-applied-info');
 const appliedBtn=document.getElementById('btn-applied');
@@ -1923,6 +1973,43 @@ async function saveOidc(){
 }
 
 // Settings
+function addScheduledTrack(track={}){
+  const box=document.getElementById('cfg-sched-tracks');
+  const add=document.getElementById('cfg-sched-track-add');
+  if(box.children.length>=5)return;
+  const row=document.getElementById('cfg-sched-track-template').content.firstElementChild.cloneNode(true);
+  const field=key=>row.querySelector('[data-field="'+key+'"]');
+  field('name').value=track.name||'';
+  field('terms').value=(track.terms||[]).join('\n');
+  field('job_type').value=track.job_type||'';
+  field('work_mode').value=track.work_mode||'remote';
+  if(track.id)row.dataset.trackId=track.id;
+  const lane=field('resume_lane');
+  lane.append(new Option('Auto-select résumé', ''));
+  for(const key of ['director','base','contract'])lane.append(new Option(resumeLabel(key),key));
+  lane.value=track.resume_lane||'';
+  field('auto_process').checked=!!track.auto_process;
+  row.querySelector('[data-action="remove"]').onclick=()=>{row.remove();add.disabled=false;};
+  box.append(row);
+  add.disabled=box.children.length>=5;
+}
+function addContractStarter(){
+  const box=document.getElementById('cfg-sched-tracks');
+  if(box.children.length>=5){alert('You can save up to five additional pipelines.');return;}
+  if(scheduledTracksFromSettings().some(t=>t.name.toLowerCase()==='remote contract gigs')){
+    alert('You already have a Remote Contract Gigs pipeline.');return;
+  }
+  addScheduledTrack({name:'Remote Contract Gigs',terms:['ERP data migration','SQL reconciliation','finance reporting automation','Power BI reporting'],job_type:'contract',work_mode:'remote',resume_lane:'contract'});
+}
+function scheduledTracksFromSettings(){
+  return Array.from(document.getElementById('cfg-sched-tracks').children,row=>{
+    const value=key=>row.querySelector('[data-field="'+key+'"]').value.trim();
+    return {name:value('name'),terms:[...new Set(value('terms').split('\n').map(t=>t.trim()).filter(Boolean))],
+      job_type:value('job_type'),work_mode:value('work_mode'),resume_lane:value('resume_lane'),
+      auto_process:row.querySelector('[data-field="auto_process"]').checked,
+      ...(row.dataset.trackId?{id:row.dataset.trackId}:{})};
+  });
+}
 async function loadSettings(){
   const c=await api('/api/config');
   document.getElementById('cfg-search-paused').checked=!!c.job_search_paused;
@@ -1971,6 +2058,10 @@ async function loadSettings(){
   document.getElementById('cfg-sched-location').value=c.scheduled_search_location||'';
   document.getElementById('cfg-sched-results').value=c.scheduled_search_results||25;
   document.getElementById('cfg-sched-hours').value=c.scheduled_search_hours_old||24;
+  document.getElementById('cfg-sched-job-type').value=c.scheduled_search_job_type||'';
+  document.getElementById('cfg-sched-tracks').replaceChildren();
+  document.getElementById('cfg-sched-track-add').disabled=false;
+  (c.scheduled_search_tracks||[]).forEach(addScheduledTrack);
   document.getElementById('cfg-sched-remote').checked=c.scheduled_search_remote!==false;
   document.getElementById('cfg-sched-hybrid').checked=!!c.scheduled_search_hybrid;
   document.getElementById('cfg-sched-onsite').checked=!!c.scheduled_search_onsite;
@@ -2141,7 +2232,16 @@ async function saveConfig(opts){
   if(document.getElementById('cfg-sched-glassdoor').checked)schedSites.push('glassdoor');
   if(document.getElementById('cfg-sched-zip').checked)schedSites.push('zip_recruiter');
   const schedCompanySites=parseCompanySites(document.getElementById('cfg-sched-company-sites').value);
-  await api('/api/config',{method:'PUT',body:{w2_salary_min:+document.getElementById('cfg-w2-min').value||160000,w2_salary_max:+document.getElementById('cfg-w2-max').value||220000,contract_hourly_min:+document.getElementById('cfg-hr-min').value||85,contract_hourly_max:+document.getElementById('cfg-hr-max').value||125,follow_up_days:+document.getElementById('cfg-followup-days').value||14,follow_up_email:document.getElementById('cfg-followup-email').value,smtp_host:document.getElementById('cfg-smtp-host').value||'smtp.gmail.com',smtp_port:+document.getElementById('cfg-smtp-port').value||587,smtp_user:document.getElementById('cfg-smtp-user').value,smtp_password:document.getElementById('cfg-smtp-pass').value,email_html:document.getElementById('cfg-email-html').checked,resume_labels:{director:document.getElementById('cfg-label-director').value||'Resume 1 — Director',base:document.getElementById('cfg-label-base').value||'Resume 2 — Base',contract:document.getElementById('cfg-label-contract').value||'Resume 3 — Contract'},deal_breakers:document.getElementById('cfg-dealbreakers').value.split('\n').filter(Boolean),
+  const scheduledTracks=scheduledTracksFromSettings();
+  if(scheduledTracks.some(track=>!track.name||!track.terms.length||track.terms.length>10)){
+    alert('Each search track needs a name and 1–10 keyword lines. Remove tracks you don’t want to save.');
+    return;
+  }
+  if(scheduledTracks.length&&!schedSites.length){
+    alert('Select at least one job board for the additional search tracks.');
+    return;
+  }
+  const savedSettings=await api('/api/config',{method:'PUT',body:{w2_salary_min:+document.getElementById('cfg-w2-min').value||160000,w2_salary_max:+document.getElementById('cfg-w2-max').value||220000,contract_hourly_min:+document.getElementById('cfg-hr-min').value||85,contract_hourly_max:+document.getElementById('cfg-hr-max').value||125,follow_up_days:+document.getElementById('cfg-followup-days').value||14,follow_up_email:document.getElementById('cfg-followup-email').value,smtp_host:document.getElementById('cfg-smtp-host').value||'smtp.gmail.com',smtp_port:+document.getElementById('cfg-smtp-port').value||587,smtp_user:document.getElementById('cfg-smtp-user').value,smtp_password:document.getElementById('cfg-smtp-pass').value,email_html:document.getElementById('cfg-email-html').checked,resume_labels:{director:document.getElementById('cfg-label-director').value||'Resume 1 — Director',base:document.getElementById('cfg-label-base').value||'Resume 2 — Base',contract:document.getElementById('cfg-label-contract').value||'Resume 3 — Contract'},deal_breakers:document.getElementById('cfg-dealbreakers').value.split('\n').filter(Boolean),
   scheduled_search_enabled:document.getElementById('cfg-sched-enabled').checked,
   scheduled_search_time:document.getElementById('cfg-sched-time').value||'07:00',
   timezone:document.getElementById('cfg-timezone').value.trim()||'',
@@ -2151,6 +2251,8 @@ async function saveConfig(opts){
   scheduled_search_location:document.getElementById('cfg-sched-location').value||'',
   scheduled_search_results:+document.getElementById('cfg-sched-results').value||25,
   scheduled_search_hours_old:+document.getElementById('cfg-sched-hours').value||24,
+  scheduled_search_job_type:document.getElementById('cfg-sched-job-type').value,
+  scheduled_search_tracks:scheduledTracks,
   scheduled_search_remote:document.getElementById('cfg-sched-remote').checked,
   scheduled_search_hybrid:document.getElementById('cfg-sched-hybrid').checked,
   scheduled_search_onsite:document.getElementById('cfg-sched-onsite').checked,
@@ -2186,6 +2288,9 @@ async function saveConfig(opts){
   author_phone:document.getElementById('prof-phone').value||'',
   author_location:''}});
   resumeLabels={director:document.getElementById('cfg-label-director').value||'Resume 1 — Director',base:document.getElementById('cfg-label-base').value||'Resume 2 — Base',contract:document.getElementById('cfg-label-contract').value||'Resume 3 — Contract'};
+  Array.from(document.getElementById('cfg-sched-tracks').children).forEach((row,i)=>{
+    if(savedSettings.scheduled_search_tracks?.[i]?.id)row.dataset.trackId=savedSettings.scheduled_search_tracks[i].id;
+  });
   renderResumeStatus();
   refreshSchedulerStatus();loadAiHealth();if(!opts?.silent)toast('Settings saved')
 }
@@ -2501,7 +2606,7 @@ async function showSchedulerLogs(){
 <div>Generated: <strong style="color:var(--green)">${generated}</strong></div>
 <div>Errors: <strong style="color:${errors?'var(--red)':'var(--text-dim)'}">${errors}</strong></div>
 </div>
-${log.search_results?.length?`<div class="mt-8" style="font-size:11px;color:var(--text-dim)">${log.search_results.map(s=>`"${esc(s.term)}": ${s.total_scraped} scraped, ${s.created} new`).join(' · ')}</div>`:''}
+${log.search_results?.length?`<div class="mt-8" style="font-size:11px;color:var(--text-dim)">${log.search_results.map(s=>`${s.track?esc(s.track)+": ":""}"${esc(s.term)}"${s.job_type?" ("+esc(s.job_type)+")":""}: ${s.total_scraped} scraped, ${s.created} new`).join(' · ')}</div>`:''}
 ${scored?`<div class="mt-8" style="font-size:11px">${log.scored.map(s=>`${esc(s.company)} — ${esc(s.title)}: <strong>${s.total}/10</strong>`).join('<br>')}</div>`:''}
 ${generated?`<div class="mt-8" style="font-size:11px;color:var(--green)">${log.generated.map(g=>`✓ ${esc(g.company)} — ${esc(g.title)} (${g.total}/10, ${g.variant})`).join('<br>')}</div>`:''}
 ${errors?`<div class="mt-8" style="font-size:11px;color:var(--red)">${log.errors.map(e=>esc(typeof e==='string'?e:JSON.stringify(e))).join('<br>')}</div>`:''}

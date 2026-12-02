@@ -214,6 +214,9 @@ class Job(BaseModel):
     raw_jd: str = ""
     pay_range: str = ""
     market_lane: MarketLane = MarketLane.CONTRACT
+    search_pipeline_id: str = ""
+    search_pipeline_name: str = ""
+    search_pipeline_resume_lane: str = ""
     resume_lane_override: str = ""   # manual resume lane (director/base/contract); blank = use the scorer's
     status: JobStatus = JobStatus.NEW
     score: Optional[ScoreBreakdown] = None          # latest MODEL score (never edited by the user's override)
@@ -517,6 +520,19 @@ class EmailCompose(BaseModel):
     attach_resume: bool = True
 
 
+SearchJobType = Literal["", "fulltime", "contract", "parttime"]
+
+
+class ScheduledSearchTrack(BaseModel):
+    id: str = Field(default_factory=lambda: uuid.uuid4().hex, pattern=r"^[a-f0-9]{32}$")
+    name: str = Field(min_length=1, max_length=80)
+    terms: list[str] = Field(default_factory=list, max_length=10)
+    job_type: SearchJobType = ""
+    work_mode: Literal["any", "remote", "hybrid", "onsite"] = "remote"
+    resume_lane: Literal["", "director", "base", "contract"] = ""
+    auto_process: bool = False
+
+
 class AppConfig(BaseModel):
     network_enabled: bool = False
     network_ai_opt_in: bool = False
@@ -602,9 +618,23 @@ class AppConfig(BaseModel):
     scheduled_search_location: str = ""
     scheduled_search_results: int = 25
     scheduled_search_hours_old: int = 24
+    scheduled_search_job_type: SearchJobType = ""
+    scheduled_search_tracks: list[ScheduledSearchTrack] = Field(default_factory=list, max_length=5)
     scheduled_search_remote: bool = True    # "Remote only" — exclusive of hybrid/onsite
     scheduled_search_hybrid: bool = False
     scheduled_search_onsite: bool = False
+    @field_validator("scheduled_search_tracks")
+    @classmethod
+    def validate_search_track_ids(cls, tracks: list[ScheduledSearchTrack]) -> list[ScheduledSearchTrack]:
+        if len({track.id for track in tracks}) != len(tracks):
+            raise ValueError("Search pipeline IDs must be unique")
+        return tracks
+
+    def allows_scheduled_processing(self, job: Job) -> bool:
+        if not job.search_pipeline_id:
+            return True
+        return any(t.id == job.search_pipeline_id and t.auto_process for t in self.scheduled_search_tracks)
+
     # --- Automation Pipeline ---
     job_search_paused: bool = False  # master kill switch: stops ingest, scoring, and generation
     auto_score_new_jobs: bool = False
