@@ -1164,10 +1164,7 @@ def digest_action_submit(token: str):
 
     is_approve = decoded["action"] == "approve"
     review_status = ReviewStatus.APPROVED if is_approve else ReviewStatus.REJECTED
-    if job.review_status != review_status:
-        job.review_status = review_status
-        job.approved_by = None
-        job.approved_at = ""
+    job.set_review(review_status, "digest-link")
     job.updated_at = datetime.now(timezone.utc).isoformat()
     storage.save_job(decoded["user_id"], job)
 
@@ -1199,10 +1196,7 @@ def update_job(job_id: str, data: JobUpdate, user: User = Depends(get_current_us
             raise HTTPException(400, "resume_lane_override must be blank or one of: " + ", ".join(lanes.LANE_KEYS))
         job.resume_lane_override = data.resume_lane_override
     if data.notes is not None: job.notes = data.notes
-    if data.review_status is not None and data.review_status != job.review_status:
-        job.review_status = data.review_status
-        job.approved_by = None
-        job.approved_at = ""
+    if data.review_status is not None and job.set_review(data.review_status, "human-session"):
         job.agent_log.append(AgentEvent(
             event_type=AgentEventType.RESOLVE, success=True,
             notes=f"review status set to {data.review_status.value} in the UI"))
@@ -1935,15 +1929,8 @@ def agent_set_review_status(job_id: str, body: dict, admin_id: str = agent_scope
     job = storage.load_job(admin_id, job_id)
     if not job:
         raise HTTPException(404, "Job not found")
-    previous_status = job.review_status
-    job.review_status = new_status
+    job.set_review(new_status, "agent-management")
     job.updated_at = datetime.now(timezone.utc).isoformat()
-    if new_status == ReviewStatus.APPROVED and previous_status != ReviewStatus.APPROVED:
-        job.approved_by = "agent-management"
-        job.approved_at = job.updated_at
-    elif new_status != ReviewStatus.APPROVED:
-        job.approved_by = None
-        job.approved_at = ""
     storage.save_job(admin_id, job)
     return {"job_id": job_id, "review_status": new_status}
 
