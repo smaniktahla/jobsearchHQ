@@ -364,6 +364,23 @@ class Job(BaseModel):
         last = next((r for r in reversed(self.submissions) if r.outcome in ("confirmed", "unconfirmed", "not_submitted")), None)
         return bool(last and last.outcome == "unconfirmed" and self.status != JobStatus.APPLIED)
 
+    def set_review(self, new_status: "ReviewStatus", source: str) -> bool:
+        """Change review_status, recording who approved (source) and when. Returns True if it changed.
+        Provenance is cleared when the job leaves APPROVED."""
+        if new_status == self.review_status:
+            return False
+        self.review_status = new_status
+        if new_status == ReviewStatus.APPROVED:
+            self.approved_by = source
+            self.approved_at = datetime.now(timezone.utc).isoformat()
+            self.agent_log.append(AgentEvent(
+                event_type=AgentEventType.RESOLVE, at=self.approved_at, success=True,
+                notes=f"approved via {source}"))
+        else:
+            self.approved_by = None
+            self.approved_at = ""
+        return True
+
     @property
     def ready_to_apply(self) -> bool:
         """True when the job has a score, generated docs, the user has approved it,
