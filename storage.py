@@ -70,7 +70,6 @@ def save_job(user_id: str, job: Job) -> None:
     ensure_user_dirs(user_id)
     path = get_user_dir(user_id) / "jobs" / f"{job.id}.json"
     _write_job(user_id, job, path)
-    update_dedup_index(user_id, job, archived=False)
 
 
 def save_job_activity(user_id: str, job: Job) -> None:
