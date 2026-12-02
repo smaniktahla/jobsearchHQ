@@ -12,7 +12,7 @@ from datetime import datetime, timedelta, timezone
 import ai_router
 import company_research
 import storage
-from models import CompanyResearch, Contact, JobStatus, MarketLane
+from models import AppConfig, CompanyResearch, Contact, JobStatus, MarketLane
 
 logger = logging.getLogger(__name__)
 
@@ -38,10 +38,12 @@ def _needs_research(job) -> bool:
     return age > timedelta(days=RETRY_EMPTY_DAYS)
 
 
-def find_unresearched(user_id: str, threshold: int) -> list:
+def find_unresearched(user_id: str, threshold: int, *, scheduled_config: AppConfig | None = None) -> list:
     """Active, scored jobs at/above threshold with a company name and no (usable) research, best score first."""
     found = []
     for job in storage.load_all_jobs(user_id, copy=False):
+        if scheduled_config is not None and not scheduled_config.allows_scheduled_processing(job):
+            continue
         if job.effective_total is None or job.effective_total < threshold:
             continue
         if job.status in _CLOSED or job.ai_skipped:
@@ -98,7 +100,7 @@ def research_job(user_id: str, job) -> int:
     return len(job.research.contacts)
 
 
-def research_missing(user_id: str, threshold: int, limit: int | None = None) -> dict:
+def research_missing(user_id: str, threshold: int, limit: int | None = None, *, scheduled_config: AppConfig | None = None) -> dict:
     """Research the jobs from find_unresearched(). One run per user at a time; raises RuntimeError if one is running.
 
     Returns {"researched": [...], "errors": [...], "remaining": n, "cancelled": bool, "aborted": str}.
@@ -111,7 +113,7 @@ def research_missing(user_id: str, threshold: int, limit: int | None = None) -> 
         stop = _cancel[user_id] = threading.Event()
     researched, errors, aborted, streak = [], [], "", 0
     try:
-        jobs = find_unresearched(user_id, threshold)
+        jobs = find_unresearched(user_id, threshold, scheduled_config=scheduled_config)
         todo = jobs[:limit] if limit else jobs
         with _lock:
             _state[user_id]["total"] = len(todo)

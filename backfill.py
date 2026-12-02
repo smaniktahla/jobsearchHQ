@@ -13,7 +13,7 @@ import docx_builder
 import scoring
 import auto_approve
 import storage
-from models import JobStatus, MarketLane
+from models import AppConfig, JobStatus, MarketLane
 
 logger = logging.getLogger(__name__)
 
@@ -34,10 +34,12 @@ def _has_letters(job) -> bool:
     return job.has_cover_letter_files
 
 
-def find_missing(user_id: str, threshold: int) -> list:
+def find_missing(user_id: str, threshold: int, *, scheduled_config: AppConfig | None = None) -> list:
     """Active, scored jobs at/above threshold missing a tailored resume file or cover letters, best score first."""
     found = []
     for job in storage.load_all_jobs(user_id, copy=False):
+        if scheduled_config is not None and not scheduled_config.allows_scheduled_processing(job):
+            continue
         if job.effective_total is None or job.effective_total < threshold:
             continue
         if job.status in _CLOSED or job.ai_skipped:
@@ -78,7 +80,7 @@ def cancel(user_id: str) -> bool:
     return True
 
 
-def generate_missing(user_id: str, threshold: int, limit: int | None = None) -> dict:
+def generate_missing(user_id: str, threshold: int, limit: int | None = None, *, scheduled_config: AppConfig | None = None) -> dict:
     """Generate the missing resume and/or cover letters for jobs from find_missing(). One run per user at a time.
 
     Returns {"generated": [...], "errors": [...], "remaining": n}; raises RuntimeError if a run
@@ -93,7 +95,7 @@ def generate_missing(user_id: str, threshold: int, limit: int | None = None) -> 
     generated, errors, approved = [], [], []
     config = storage.load_config(user_id)
     try:
-        jobs = find_missing(user_id, threshold)
+        jobs = find_missing(user_id, threshold, scheduled_config=scheduled_config)
         todo = jobs[:limit] if limit else jobs
         with _lock:
             _state[user_id]["total"] = len(todo)

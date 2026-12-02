@@ -93,6 +93,8 @@ On a job detail page, select **Research Company** to look up the official compan
 
 JobSpy queries the boards selected on the **Search Boards** page. Availability, detail, and result counts depend on the source and query. The search view shows per-board failures and empty results. Company career sites can also be configured for manual and scheduled searches.
 
+In **Settings → Job Search & Automation**, choose a job type for the primary scheduled board search (the default is **All Types**). Optional **Additional Job Pipelines** each have their own name, keyword lines, job type, work arrangement, résumé lane, and tracker dashboard. For example, keep your senior-role search as the primary and add a remote **Contract** track with terms such as `ERP data migration` and `SQL reconciliation`. Pipelines share the schedule, boards, location and search limits. Optional auto-processing follows your account thresholds; JobPilot approval is always manual for additional pipelines. A duplicated listing is kept once, with its original pipeline; new overlapping listings go to the first matching additional pipeline, before the primary board search. Company-site searches and email intake are not filtered by this board setting.
+
 ## API overview
 
 Browser endpoints use the signed-in session. Agent endpoints accept an `X-API-Key` and use the configured admin's data.

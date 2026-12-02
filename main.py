@@ -2363,6 +2363,10 @@ def update_config(config: AppConfig, user: User = Depends(get_current_user)):
     config.education       = existing.education
     config.certifications  = existing.certifications
     config.languages       = existing.languages
+    # Older Settings clients omit these new fields. An explicit empty choice still clears them.
+    for field in ("scheduled_search_job_type", "scheduled_search_tracks"):
+        if field not in config.model_fields_set:
+            setattr(config, field, getattr(existing, field))
     _normalize_people_search(config)
     storage.save_config(user.id, config)
     scheduler.update_schedule(config, user.id)
