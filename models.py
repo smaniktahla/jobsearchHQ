@@ -4,6 +4,25 @@ from enum import Enum
 from datetime import datetime, timedelta, timezone
 import uuid
 from pathlib import Path
+from urllib.parse import urlsplit
+
+
+def _nonempty_file(path: str) -> bool:
+    if not path:
+        return False
+    try:
+        p = Path(path)
+        return p.is_file() and p.stat().st_size > 0
+    except OSError:
+        return False
+
+
+def _is_http_url(url: str) -> bool:
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        return False
+    return parts.scheme in ("http", "https") and bool(parts.hostname)
 
 
 def _aware(dt: datetime) -> datetime:
@@ -210,6 +229,7 @@ class Job(BaseModel):
     notes: str = ""
     ats_url: str = ""          # direct ATS portal URL (set by dispatch.js)
     requisition_id: str = ""
+    submissions: list["SubmissionRecord"] = Field(default_factory=list)
     intake_fingerprint: str = ""  # retry identity for agent submissions
     review_status: ReviewStatus = ReviewStatus.PENDING  # human go/no-go decision
     approved_by: str | None = None
@@ -322,6 +342,29 @@ class Job(BaseModel):
             return None
 
     @property
+    def has_resume_file(self) -> bool:
+        """The tailored resume .docx exists on disk and is non-empty (a recorded path alone doesn't count)."""
+        return _nonempty_file(self.tailored_resume_docx)
+
+    @property
+    def has_cover_letter_files(self) -> bool:
+        """At least one cover letter, and every one has a rendered, non-empty .docx on disk.
+        Text without a file 404s when JobPilot downloads it."""
+        return bool(self.cover_letters) and all(_nonempty_file(cl.docx_path) for cl in self.cover_letters)
+
+    @property
+    def apply_url(self) -> str:
+        """The URL an executor should open: the resolved ATS link if known, else the listing URL."""
+        return (self.ats_url or self.url or "").strip()
+
+    @property
+    def submission_unconfirmed(self) -> bool:
+        """The latest executor report says a submission happened but its confirmation was not seen.
+        Held out of the queue (re-submitting could apply twice) until confirmed or cleared."""
+        last = next((r for r in reversed(self.submissions) if r.outcome in ("confirmed", "unconfirmed", "not_submitted")), None)
+        return bool(last and last.outcome == "unconfirmed" and self.status != JobStatus.APPLIED)
+
+    @property
     def ready_to_apply(self) -> bool:
         """True when the job has a score, generated docs, the user has approved it,
         and it hasn't been actioned yet. review_status must be explicit APPROVED —
@@ -331,16 +374,17 @@ class Job(BaseModel):
             and self.effective_total >= 5
             and self.review_status == ReviewStatus.APPROVED
             and not self.ai_skipped
-            and self.posting_status != "closed"
-            and bool(self.tailored_resume_docx)
-            and bool(self.cover_letters)
+            and (self.posting_status or "").strip().lower() != "closed"
+            and not self.applied_at
+            and not self.submission_unconfirmed
             and self.status not in (
                 JobStatus.APPLIED, JobStatus.INTERVIEW,
                 JobStatus.OFFER, JobStatus.REJECTED, JobStatus.PASSED
             )
-            # Last, so the disk check only runs for jobs that pass everything else: a recorded path
-            # whose file is gone (moved/deleted) doesn't count as having a tailored resume.
-            and Path(self.tailored_resume_docx).exists()
+            and _is_http_url(self.apply_url)
+            # Last, so the disk checks only run for jobs that pass everything else.
+            and self.has_resume_file
+            and self.has_cover_letter_files
         )
 
 
@@ -350,12 +394,32 @@ class Job(BaseModel):
 
 
 class ApplicationResult(BaseModel):
-    """Written back by the agent after attempting to submit an application."""
+    """Written back by the agent after attempting to submit an application.
+    With idempotency_key (JobPilot: "{job}:{run}:{outcome}") a repeat of the same report is a no-op.
+    outcome: "confirmed" (the default meaning: mark applied), "unconfirmed" (submitted, confirmation not seen:
+    recorded and held out of the ready-queue, never marked applied), "not_submitted" (clears that hold)."""
     status: JobStatus = JobStatus.APPLIED
     notes: str = ""
     portal_url: str = ""
     applied_at: str = ""
     error: str = ""
+    run_id: str = ""
+    idempotency_key: str = ""
+    outcome: str = ""
+    evidence: dict = Field(default_factory=dict)
+
+
+class SubmissionRecord(BaseModel):
+    """One executor report about a submission attempt (JobPilot run), kept for audit and idempotency."""
+    idempotency_key: str = ""
+    run_id: str = ""
+    outcome: str = ""          # confirmed | unconfirmed | not_submitted
+    at: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
+    notes: str = ""
+    evidence: dict = Field(default_factory=dict)
+
+
+Job.model_rebuild()   # resolves the forward reference to SubmissionRecord
 
 
 class JobCreate(BaseModel):

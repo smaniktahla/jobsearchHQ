@@ -463,6 +463,8 @@ def run_daily_pipeline(user_id: str) -> dict:
                 try:
                     letters = scoring.generate_cover_letters(job, user_id)
                     job.cover_letters = letters
+                    # Render the .docx files too: text alone isn't downloadable, so JobPilot would 404.
+                    docx_builder.render_cover_letter_files(job, user_id, config)
                     storage.save_job(user_id, job)
                     logger.info(
                         f"[{user_id}] Generated cover letters for: {job.company} - {job.title}"

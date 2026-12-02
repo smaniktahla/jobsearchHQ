@@ -7,27 +7,23 @@ never overridden. Off by default (AppConfig.auto_approve_enabled), capped per ro
 """
 import logging
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
 
 import storage
-from models import AgentEvent, AgentEventType, AppConfig, JobStatus, MarketLane, ReviewStatus
+from models import AgentEvent, AgentEventType, AppConfig, ReviewStatus
 
 logger = logging.getLogger(__name__)
 
-_CLOSED = {JobStatus.APPLIED, JobStatus.INTERVIEW, JobStatus.OFFER, JobStatus.REJECTED, JobStatus.PASSED}
 NOTE_PREFIX = "auto-approved"
 
 
 def is_eligible(job, threshold: int) -> bool:
-    return bool(
-        job.effective_total is not None and job.effective_total >= threshold
-        and job.review_status == ReviewStatus.PENDING
-        and not job.ai_skipped
-        and job.posting_status != "closed"
-        and job.status not in _CLOSED
-        and job.cover_letters
-        and job.tailored_resume_docx and Path(job.tailored_resume_docx).exists()
-    )
+    """Pending and at/above threshold, and would be ready_to_apply once approved (same document,
+    URL, posting and status checks), so auto-approve never greenlights a job the queue would refuse."""
+    if job.effective_total is None or job.effective_total < threshold:
+        return False
+    if job.review_status != ReviewStatus.PENDING:
+        return False
+    return job.model_copy(update={"review_status": ReviewStatus.APPROVED}).ready_to_apply
 
 
 def _approved_last_24h(jobs) -> int:
