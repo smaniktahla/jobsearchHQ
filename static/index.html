@@ -1049,6 +1049,15 @@ input,textarea,select{background:var(--surface2);border:1px solid var(--border);
       <div class="form-group"><label>Temporary password</label><input type="password" id="nu-pass" autocomplete="new-password"></div>
     </div>
     <button class="btn btn-ghost btn-sm" onclick="addUser()">Add User</button><span id="users-status" class="text-sm" style="margin-left:8px"></span>
+    <hr style="border:none;border-top:1px solid var(--border);margin:16px 0">
+    <div style="font-size:13px;font-weight:600;margin-bottom:8px">Send an invite</div>
+    <p class="text-sm" style="color:var(--text-dim);margin:0 0 10px">Email someone a link to set up their own account, instead of picking a password for them. Sent from your configured email (Settings → Email); if that isn't set up, you'll get a link back to share yourself.</p>
+    <div id="invites-list" class="mt-8" style="font-size:13px"></div>
+    <div style="display:flex;gap:12px;align-items:flex-end;margin-top:10px">
+      <div class="form-group" style="flex:1;margin-bottom:0"><label>Email</label><input type="email" id="inv-email"></div>
+      <button class="btn btn-ghost btn-sm" onclick="sendInvite()">Send invite</button>
+    </div>
+    <span id="invites-status" class="text-sm" style="display:block;margin-top:8px"></span>
   </div>
   <!-- SSO (admin, optional) -->
   <div class="card mb-16" id="sso-card" style="display:none">
@@ -1958,6 +1967,23 @@ async function deleteUser(id){
   if(!confirm('Delete this user? They will be signed out. Their saved jobs are kept on disk.'))return;
   try{await api('/api/admin/users/'+id,{method:'DELETE'});loadUsers()}catch(e){setStatus('users-status',e.message,false)}
 }
+async function loadInvites(){
+  const list=await api('/api/admin/invites').catch(()=>[]);
+  document.getElementById('invites-list').innerHTML=list.map(i=>`<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid var(--border)"><span>${esc(i.email)} <span style="color:var(--text-dim);font-size:11px">pending, expires ${new Date(i.expires_at*1000).toLocaleDateString()}</span></span><button class="btn btn-ghost btn-sm" onclick="revokeInvite('${i.token}')">Revoke</button></div>`).join('')||'<span style="color:var(--text-dim)">No pending invites</span>';
+}
+async function sendInvite(){
+  const email=document.getElementById('inv-email').value;
+  try{
+    const inv=await api('/api/admin/invites',{method:'POST',body:{email}});
+    document.getElementById('inv-email').value='';
+    setStatus('invites-status',inv.emailed?`Invite emailed to ${inv.email}`:`Couldn't send the email — share this link yourself: ${inv.link}`,true);
+    loadInvites();
+  }catch(e){setStatus('invites-status',e.message,false)}
+}
+async function revokeInvite(token){
+  if(!confirm('Revoke this invite? The link will stop working.'))return;
+  try{await api('/api/admin/invites/'+token,{method:'DELETE'});loadInvites()}catch(e){setStatus('invites-status',e.message,false)}
+}
 async function loadOidc(){
   const c=await api('/api/admin/oidc').catch(()=>null);if(!c)return;
   document.getElementById('oidc-issuer').value=c.oidc_issuer;document.getElementById('oidc-client-id').value=c.oidc_client_id;
@@ -2034,7 +2060,7 @@ async function loadSettings(){
     ['users-card','sso-card'].forEach(id=>document.getElementById(id).style.display=u.is_admin?'block':'none');
     document.getElementById('sx-nav-admin').style.display=u.is_admin?'':'none';
     if(!u.is_admin&&_sxPage==='admin')showSettingsPage('profile');
-    if(u.is_admin){loadUsers();loadOidc();}
+    if(u.is_admin){loadUsers();loadInvites();loadOidc();}
   }
 
   loadProfile();
