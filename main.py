@@ -43,6 +43,7 @@ from auth import (
     _is_https,
 )
 import local_users
+import invites
 from pydantic import BaseModel
 from models import (
     ReviewStatus, AgentEvent, AgentEventType, AppConfig, ApplicationResult, SubmissionRecord,
@@ -227,6 +228,15 @@ class PasswordChange(BaseModel):
     new_password: str
 
 
+class NewInvite(BaseModel):
+    email: str
+
+
+class InviteAccept(BaseModel):
+    name: str
+    password: str
+
+
 class OidcConfig(BaseModel):
     oidc_issuer: str = ""
     oidc_client_id: str = ""
@@ -267,6 +277,99 @@ def admin_reset_password(user_id: str, data: PasswordChange, user: User = Depend
     except local_users.UserError as exc:
         raise HTTPException(400, str(exc)) from exc
     return {"ok": True}
+
+
+# ── Admin: invites ─────────────────────────────────────────────────────────────
+
+def _invite_link(request: Request, token: str) -> str:
+    scheme = "https" if _is_https(request) else "http"
+    return f"{scheme}://{request.url.netloc}/accept-invite?token={token}"
+
+
+@app.get("/api/admin/invites")
+def admin_list_invites(user: User = Depends(get_current_user)):
+    require_admin(user)
+    return invites.list_invites()
+
+
+@app.post("/api/admin/invites")
+def admin_create_invite(data: NewInvite, request: Request, user: User = Depends(get_current_user)):
+    require_admin(user)
+    if any(u["email"] == data.email.strip().lower() for u in local_users.list_users()):
+        raise HTTPException(400, "An account with that email already exists")
+    try:
+        invite = invites.create_invite(data.email, invited_by=user.id)
+    except invites.InviteError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+    link = _invite_link(request, invite["token"])
+    config = storage.load_config(user.id)
+    try:
+        email_service.send_email(
+            config=config,
+            to=invite["email"],
+            subject="You've been invited to JobSearchHQ",
+            body=(
+                f"{user.name} invited you to JobSearchHQ.\n\n"
+                f"Set up your account: {link}\n\n"
+                "This link expires in 7 days."
+            ),
+            html_body=(
+                f"<p>{user.name} invited you to JobSearchHQ.</p>"
+                f'<p><a href="{link}" style="display:inline-block;padding:12px 22px;'
+                'background:#2563d6;color:#ffffff;text-decoration:none;border-radius:6px;'
+                'font-weight:600">Set Up Your Account</a></p>'
+                "<p>This link expires in 7 days.</p>"
+            ),
+        )
+        invite["emailed"] = True
+    except Exception:
+        # No SMTP configured, or send failed — the admin can still share the link by hand.
+        invite["emailed"] = False
+    invite["link"] = link
+    return invite
+
+
+@app.delete("/api/admin/invites/{token}")
+def admin_revoke_invite(token: str, user: User = Depends(get_current_user)):
+    require_admin(user)
+    if not invites.revoke_invite(token):
+        raise HTTPException(404, "Invite not found")
+    return {"ok": True}
+
+
+@app.get("/api/invites/{token}")
+async def get_invite(token: str):
+    """Public: lets the accept-invite page show who the invite is for."""
+    invite = invites.get_invite(token)
+    if not invite:
+        raise HTTPException(404, "This invite is invalid or has expired")
+    return {"email": invite["email"]}
+
+
+@app.post("/api/invites/{token}/accept")
+async def accept_invite(token: str, data: InviteAccept, request: Request):
+    """Public: the invited person sets their own name/password and is signed in."""
+    invite = invites.get_invite(token)
+    if not invite:
+        raise HTTPException(404, "This invite is invalid or has expired")
+    try:
+        new_user = local_users.create_user(data.name, invite["email"], data.password)
+    except local_users.UserError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    invites.revoke_invite(token)
+    response = JSONResponse({"ok": True})
+    set_session_cookie(
+        response, new_user["id"], new_user["email"], new_user["name"], secure=_is_https(request),
+    )
+    return response
+
+
+@app.get("/accept-invite")
+async def serve_accept_invite(token: str = ""):
+    if not token or not invites.get_invite(token):
+        return RedirectResponse("/auth/login")
+    return FileResponse("static/accept-invite.html")
 
 
 @app.post("/api/auth/password")
