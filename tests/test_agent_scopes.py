@@ -30,6 +30,7 @@ ROUTES = {
     ("GET", "/api/agent/key"): ("admin_session", None),
     ("GET", KEY_PATH): ("admin_session", None),
     ("POST", KEY_PATH): ("admin_session", None),
+    ("GET", "/api/agent/capabilities"): ("executor_read", None),
     ("GET", "/api/agent/ready-queue"): ("executor_read", None),
     ("GET", "/api/agent/jobs"): ("executor_read", None),
     ("GET", "/api/agent/profile"): ("executor_read", None),

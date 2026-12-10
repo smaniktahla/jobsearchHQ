@@ -155,7 +155,7 @@ def check_job(job: Job) -> bool:
 
 
 def _due(job: Job, now: datetime, min_score: int = 0) -> bool:
-    if not job.url.strip() or job.status in SKIP_STATUSES or job.posting_status == "closed":
+    if not job.url.strip() or job.status in SKIP_STATUSES or (job.posting_status or "").strip().lower() in ("closed", "expired"):
         return False
     if job.posting_reason.startswith(MANUAL_REASON):   # set by hand; the nightly check must not overrule it
         return False

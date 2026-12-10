@@ -176,18 +176,30 @@ class AgentEventType(str, Enum):
 
 
 class PostingEvidence(BaseModel):
-    kind: Literal["closed_posting", "accessibility_preflight"]
-    verdict: str = Field(min_length=1, max_length=128)
-    url: str = Field(min_length=1, max_length=2048)
-    observed_at: str = Field(min_length=1, max_length=64)
+    kind: Literal["closed_posting", "accessibility_preflight", "liveness", "ats_resolution"] = "liveness"
+    verdict: str = Field(default="", max_length=128)
+    url: str = Field(default="", max_length=2048)
+    observed_at: str = Field(default="", max_length=64)
     note: str = Field(default="", max_length=2048)
+    posting_status: Literal["", "open", "closed", "expired", "unknown"] = ""
+    ats_url: str = Field(default="", max_length=2048)
+    ats_vendor: str = Field(default="", max_length=64)
+    requisition_id: str = Field(default="", max_length=128)
+    checked_at: str = Field(default="", max_length=64)
+    source: str = Field(default="", max_length=128)
+    reason: str = Field(default="", max_length=2048)
+    http_status: Optional[int] = Field(default=None, ge=0, le=599)
 
-    @field_validator("observed_at")
+    @field_validator("observed_at", "checked_at")
     @classmethod
     def validate_observed_at(cls, value: str) -> str:
-        if datetime.fromisoformat(value).utcoffset() is None:
+        raw = (value or "").strip()
+        if not raw:
+            return ""
+        normalized = raw[:-1] + "+00:00" if raw.endswith("Z") else raw
+        if datetime.fromisoformat(normalized).utcoffset() is None:
             raise ValueError("observed_at must include a timezone")
-        return value
+        return raw
 
 
 class AgentEvent(BaseModel):
@@ -230,7 +242,8 @@ class Job(BaseModel):
     emails: list[EmailRecord] = []
     research: Optional[CompanyResearch] = None
     notes: str = ""
-    ats_url: str = ""          # direct ATS portal URL (set by dispatch.js)
+    ats_url: str = ""          # direct ATS portal URL (set by dispatch.js / JobPilot evidence)
+    ats_vendor: str = ""       # normalized ATS vendor (e.g. greenhouse, workday, rippling)
     requisition_id: str = ""
     submissions: list["SubmissionRecord"] = Field(default_factory=list)
     intake_fingerprint: str = ""  # retry identity for agent submissions
@@ -242,8 +255,9 @@ class Job(BaseModel):
     updated_at: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
     status_history: list[dict] = []
     # Posting liveness (see job_liveness.py) — independent of the application workflow status
-    posting_status: str = ""        # "" = never checked | "open" | "closed" | "unknown"
+    posting_status: str = ""        # "" = never checked | "open" | "closed" | "expired" | "unknown"
     posting_reason: str = ""
+    posting_source: str = ""
     posting_checked_at: str = ""
     posting_closed_at: str = ""
 
@@ -364,8 +378,30 @@ class Job(BaseModel):
     def submission_unconfirmed(self) -> bool:
         """The latest executor report says a submission happened but its confirmation was not seen.
         Held out of the queue (re-submitting could apply twice) until confirmed or cleared."""
+        if self.status in (JobStatus.APPLIED, JobStatus.INTERVIEW, JobStatus.OFFER, JobStatus.REJECTED):
+            return False
         last = next((r for r in reversed(self.submissions) if r.outcome in ("confirmed", "unconfirmed", "not_submitted")), None)
-        return bool(last and last.outcome == "unconfirmed" and self.status != JobStatus.APPLIED)
+        return bool(last and last.outcome == "unconfirmed")
+
+    @property
+    def submission_attempted(self) -> bool:
+        """True when an executor reported an in-flight submit attempt that has not yet been resolved."""
+        if self.status in (JobStatus.APPLIED, JobStatus.INTERVIEW, JobStatus.OFFER, JobStatus.REJECTED):
+            return False
+        last = next(
+            (r for r in reversed(self.submissions) if r.outcome in ("confirmed", "unconfirmed", "attempted", "not_submitted")),
+            None,
+        )
+        return bool(last and last.outcome == "attempted")
+
+    @property
+    def application_outcome(self) -> str:
+        """Canonical latest application outcome reported for this job."""
+        if self.status in (JobStatus.APPLIED, JobStatus.INTERVIEW, JobStatus.OFFER, JobStatus.REJECTED):
+            return "confirmed"
+        if self.submissions:
+            return self.submissions[-1].outcome or ""
+        return ""
 
     def set_review(self, new_status: "ReviewStatus", source: str) -> bool:
         """Change review_status, recording who approved (source) and when. Returns True if it changed.
@@ -394,9 +430,10 @@ class Job(BaseModel):
             and self.effective_total >= 5
             and self.review_status == ReviewStatus.APPROVED
             and not self.ai_skipped
-            and (self.posting_status or "").strip().lower() != "closed"
+            and (self.posting_status or "").strip().lower() not in ("closed", "expired")
             and not self.applied_at
             and not self.submission_unconfirmed
+            and not self.submission_attempted
             and self.status not in (
                 JobStatus.APPLIED, JobStatus.INTERVIEW,
                 JobStatus.OFFER, JobStatus.REJECTED, JobStatus.PASSED
@@ -415,10 +452,15 @@ class Job(BaseModel):
 
 class ApplicationResult(BaseModel):
     """Written back by the agent after attempting to submit an application.
-    With idempotency_key (JobPilot: "{job}:{run}:{outcome}") a repeat of the same report is a no-op.
-    outcome: "confirmed" (the default meaning: mark applied), "unconfirmed" (submitted, confirmation not seen:
-    recorded and held out of the ready-queue, never marked applied), "not_submitted" (clears that hold)."""
-    status: JobStatus = JobStatus.APPLIED
+    Idempotent by idempotency_key (body or Idempotency-Key header, defaulting to (job_id, run_id)).
+    outcome:
+      - confirmed / submitted / applied: marks the job applied (terminal confirmed state)
+      - unconfirmed: submit clicked / uncertain outcome — held out of ready-queue, never marked applied
+      - attempted: submit attempt in-flight — held out of ready-queue until resolved
+      - staged: filled to final gate without submitting
+      - failed / blocked: run failed or blocked before submission
+      - not_submitted: explicitly cleared — releases any unconfirmed/attempted hold"""
+    status: str = JobStatus.APPLIED.value
     notes: str = ""
     portal_url: str = ""
     applied_at: str = ""
@@ -433,9 +475,11 @@ class SubmissionRecord(BaseModel):
     """One executor report about a submission attempt (JobPilot run), kept for audit and idempotency."""
     idempotency_key: str = ""
     run_id: str = ""
-    outcome: str = ""          # confirmed | unconfirmed | not_submitted
+    outcome: str = ""          # confirmed | unconfirmed | attempted | staged | failed | blocked | not_submitted
     at: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
     notes: str = ""
+    portal_url: str = ""
+    error: str = ""
     evidence: dict = Field(default_factory=dict)
 
 
