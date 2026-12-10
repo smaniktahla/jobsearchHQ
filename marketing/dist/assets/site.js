@@ -1,4 +1,4 @@
-/* Progressive enhancement for the Job Search HQ marketing site.
+/* Progressive enhancement for the config-driven public marketing site.
    All core copy, screenshots, tables, and FAQs render cleanly without JS. */
 
 (function () {
@@ -39,9 +39,26 @@
   const menuBtn = document.getElementById('mobile-menu-btn');
   const mobileNav = document.getElementById('mobile-nav');
   if (menuBtn && mobileNav) {
-    menuBtn.addEventListener('click', () => {
-      const open = mobileNav.classList.toggle('open');
+    function setMobileNav(open, restoreFocus) {
+      mobileNav.classList.toggle('open', open);
+      mobileNav.hidden = !open;
       menuBtn.setAttribute('aria-expanded', String(open));
+      menuBtn.setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
+      if (!open && restoreFocus) menuBtn.focus();
+    }
+
+    menuBtn.addEventListener('click', () => {
+      setMobileNav(!mobileNav.classList.contains('open'), false);
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && mobileNav.classList.contains('open')) {
+        setMobileNav(false, true);
+      }
+    });
+
+    mobileNav.querySelectorAll('a').forEach((link) => {
+      link.addEventListener('click', () => setMobileNav(false, false));
     });
   }
 
@@ -177,11 +194,14 @@
       if (!payload.name || !payload.email) {
         statusBox.textContent = 'Please enter your name and email address.';
         statusBox.className = 'form-status show info';
+        const firstMissing = !payload.name ? document.getElementById('bf-name') : document.getElementById('bf-email');
+        if (firstMissing) firstMissing.focus();
         return;
       }
 
       const endpoint = (betaForm.getAttribute('data-endpoint') || '').trim();
       const targetEmail = (betaForm.getAttribute('data-mailto') || '').trim();
+      const brandName = (betaForm.getAttribute('data-brand') || '').trim();
 
       if (endpoint) {
         try {
@@ -200,11 +220,14 @@
         }
       }
 
-      const subject = encodeURIComponent('[' + payload.interest + '] Access & Feedback Request');
+      const prefix = brandName ? brandName + ' — ' + payload.interest : payload.interest;
+      const subject = encodeURIComponent('[' + prefix + '] Access & Feedback Request');
       const body = encodeURIComponent(formatPlain(payload));
-      statusBox.innerHTML =
-        'Your email client is ready to send this request to <strong>' + targetEmail +
-        '</strong>. If nothing opened, copy the summary below or email us directly.';
+      statusBox.textContent = '';
+      statusBox.append('Your email client is ready to send this request to ');
+      const strongEmail = document.createElement('strong');
+      strongEmail.textContent = targetEmail;
+      statusBox.append(strongEmail, '. If nothing opened, copy the summary below or email us directly.');
       statusBox.className = 'form-status show ok';
       if (targetEmail) {
         window.location.href = 'mailto:' + targetEmail + '?subject=' + subject + '&body=' + body;

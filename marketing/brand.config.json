@@ -1,5 +1,5 @@
 {
-  "_comment": "Centralized brand and deployment configuration. Edit these values and run `python3 marketing/build.py` to rebrand or re-target every page, canonical URL, sitemap, robots.txt, and JSON-LD block.",
+  "_comment": "Centralized brand and deployment configuration. Edit these values and run `python3 marketing/build.py` to rebrand or re-target every page, 404.html, og-card.svg, canonical URL, sitemap.xml, robots.txt, and JSON-LD block.",
   "brand": {
     "name": "Job Search HQ",
     "shortName": "JSHQ",

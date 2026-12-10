@@ -33,7 +33,7 @@ All marketing site tooling uses Python 3 standard library only (zero Node/npm bu
 ```bash
 python3 marketing/build.py
 ```
-Outputs 7 statically generated HTML pages (`index.html`, `features/`, `pricing/`, `faq/`, `beta/`, `privacy/`, `terms/`), `sitemap.xml`, `robots.txt`, and `assets/` into `marketing/dist/`.
+Outputs 7 statically generated indexable HTML pages (`index.html`, `features/`, `pricing/`, `faq/`, `beta/`, `privacy/`, `terms/`), a branded `<meta name="robots" content="noindex">` `404.html` page, `sitemap.xml`, `robots.txt`, and `assets/` (including `og-card.svg`) into `marketing/dist/`.
 
 ### Local Preview (Standalone Static)
 ```bash
@@ -57,7 +57,8 @@ pytest -q tests/test_marketing_site.py
 ```
 Validates:
 - Fresh build reproducibility via `marketing/build.py`
-- Brand config centralization (no stale placeholder domains when config is swapped in a temporary build test)
+- Brand config centralization (no stale placeholder domains, emails, or brand names leak into ANY generated HTML page, `404.html`, `og-card.svg`, `sitemap.xml`, or `robots.txt` when config is swapped in a temporary build test)
+- Branded `404.html` page (`noindex`, excluded from `sitemap.xml`, accessible landmarks, recovery links to `/`, `/features/`, `/beta/`, and `/faq/`)
 - Semantic HTML5 landmarks (`<header>`, `<nav>`, `<main>`, `<footer>`), single `<h1>` per page, non-empty `alt` attributes on content images
 - Unique page `<title>` and `<meta name="description">`, canonical URLs, Open Graph & Twitter tags
 - Valid `sitemap.xml` and `robots.txt` (including private route `Disallow` directives)

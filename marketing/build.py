@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Static site generator for the Job Search HQ public marketing website.
+"""Static site generator for the config-driven public marketing website.
 
 Zero third-party dependencies (Python 3 stdlib only). Reads `marketing/brand.config.json`
-and builds complete, crawler-friendly static HTML, CSS, JS, SVG assets, `sitemap.xml`,
-and `robots.txt` into `marketing/dist/`.
+and builds complete, crawler-friendly static HTML, branded `404.html`, CSS, JS, SVG assets
+(including `og-card.svg`), `sitemap.xml`, and `robots.txt` into `marketing/dist/`.
 
 Usage:
     python3 marketing/build.py
@@ -43,6 +43,14 @@ def canonical_for(cfg: dict, route: str) -> str:
     if route == "/":
         return f"{site}/"
     return f"{site}{route}"
+
+
+def repo_dirname(cfg: dict) -> str:
+    repo_url = (cfg["urls"].get("githubRepoUrl") or "").rstrip("/")
+    slug = repo_url.rsplit("/", 1)[-1] if "/" in repo_url else ""
+    if slug.endswith(".git"):
+        slug = slug[:-4]
+    return slug or "jobsearchHQ"
 
 
 def analytics_snippet(cfg: dict) -> str:
@@ -187,10 +195,17 @@ def faq_jsonld(entries: list[dict]) -> dict:
 
 
 def render_og_svg(cfg: dict) -> str:
-    name = esc(cfg["brand"]["name"])
-    tagline = esc(cfg["brand"]["tagline"])
-    short = esc(cfg["brand"]["shortName"])
-    status = esc(cfg["beta"]["statusLabel"])
+    b = cfg["brand"]
+    name = esc(b["name"])
+    tagline = esc(b["tagline"])
+    short_raw = str(b["shortName"])
+    short = esc(short_raw)
+    domain = esc(b["domain"])
+    status_raw = str(cfg["beta"]["statusLabel"])
+    status = esc(status_raw.upper())
+    pill_w = max(150, len(status_raw) * 11 + 36)
+    pill_cx = 72 + pill_w // 2
+    footer_x = min(340, 104 + max(96, len(short_raw) * 15 + 32))
     return f"""<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-label="{name} social preview">
   <defs>
     <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
@@ -202,15 +217,16 @@ def render_og_svg(cfg: dict) -> str:
   <rect width="1200" height="630" fill="url(#g)"/>
   <circle cx="1040" cy="110" r="240" fill="#2563eb" opacity="0.16"/>
   <circle cx="140" cy="560" r="220" fill="#34d399" opacity="0.12"/>
-  <rect x="72" y="64" width="150" height="38" rx="19" fill="#fbbf24" opacity="0.18" stroke="#fbbf24" stroke-opacity="0.55"/>
-  <text x="147" y="89" text-anchor="middle" fill="#fde68a" font-family="Inter, -apple-system, sans-serif" font-size="16" font-weight="700" letter-spacing="1">{status.upper()}</text>
+  <rect x="72" y="64" width="{pill_w}" height="38" rx="19" fill="#fbbf24" opacity="0.18" stroke="#fbbf24" stroke-opacity="0.55"/>
+  <text x="{pill_cx}" y="89" text-anchor="middle" fill="#fde68a" font-family="Inter, -apple-system, sans-serif" font-size="16" font-weight="700" letter-spacing="1">{status}</text>
   <text x="72" y="210" fill="#ffffff" font-family="Inter, -apple-system, sans-serif" font-size="68" font-weight="800" letter-spacing="-1.5">{name}</text>
   <text x="72" y="278" fill="#bfdbfe" font-family="Inter, -apple-system, sans-serif" font-size="34" font-weight="600">{tagline}</text>
   <text x="72" y="360" fill="#cbd5e1" font-family="Inter, -apple-system, sans-serif" font-size="24">Multi-board &amp; company search  ·  Transparent 0–10 fit scoring</text>
   <text x="72" y="400" fill="#cbd5e1" font-family="Inter, -apple-system, sans-serif" font-size="24">Tailored Word (.docx) resumes &amp; cover letters  ·  BYO AI &amp; human approval</text>
   <rect x="72" y="480" width="1056" height="82" rx="14" fill="#0f172a" fill-opacity="0.6" stroke="#60a5fa" stroke-opacity="0.35"/>
   <text x="104" y="530" fill="#34d399" font-family="JetBrains Mono, monospace" font-size="22" font-weight="700">{short}</text>
-  <text x="200" y="530" fill="#e2e8f0" font-family="Inter, -apple-system, sans-serif" font-size="22">Anthropic · Gemini · OpenAI · Ollama   |   MIT Self-Hosted &amp; Hosted Beta</text>
+  <text x="{footer_x}" y="530" fill="#e2e8f0" font-family="Inter, -apple-system, sans-serif" font-size="21">Anthropic · Gemini · OpenAI · Ollama</text>
+  <text x="1096" y="530" text-anchor="end" fill="#93c5fd" font-family="JetBrains Mono, monospace" font-size="20">{domain}</text>
 </svg>
 """
 
@@ -223,12 +239,17 @@ def render_layout(
     description: str,
     body_html: str,
     jsonld_items: list[dict] | None = None,
+    robots: str = "index, follow",
+    include_canonical: bool = True,
 ) -> str:
     b = cfg["brand"]
     name = esc(b["name"])
     short = esc(b["shortName"])
+    copyright_holder = esc(b.get("copyrightHolder") or b["name"])
     status = esc(cfg["beta"]["statusLabel"])
     canon = esc(canonical_for(cfg, route))
+    og_url = canon if include_canonical else esc(canonical_for(cfg, "/"))
+    canonical_tag = f'  <link rel="canonical" href="{canon}">\n' if include_canonical else ""
     og_img = esc(canonical_for(cfg, "/assets/og-card.svg"))
     sign_in = esc(app_url(cfg, "signInPath"))
     github_url = esc(cfg["urls"]["githubRepoUrl"])
@@ -267,15 +288,14 @@ def render_layout(
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{esc(title)}</title>
   <meta name="description" content="{esc(description)}">
-  <link rel="canonical" href="{canon}">
-  <meta name="robots" content="index, follow">
+{canonical_tag}  <meta name="robots" content="{esc(robots)}">
   <meta name="theme-color" content="#1d4ed8">
   <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="{name}">
   <meta property="og:title" content="{esc(title)}">
   <meta property="og:description" content="{esc(description)}">
-  <meta property="og:url" content="{canon}">
+  <meta property="og:url" content="{og_url}">
   <meta property="og:image" content="{og_img}">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="{esc(title)}">
@@ -323,7 +343,7 @@ def render_layout(
       </div>
     </div>
 
-    <nav id="mobile-nav" class="mobile-nav" aria-label="Mobile navigation">
+    <nav id="mobile-nav" class="mobile-nav" aria-label="Mobile navigation" hidden>
       <ul>
 {mobile_links_html}
       </ul>
@@ -387,7 +407,7 @@ def render_layout(
       </div>
 
       <div class="footer-bottom">
-        <span>&copy; 2026 {esc(b["copyrightHolder"])} ({short}). Open-source core released under the {esc(b["license"])} License.</span>
+        <span>&copy; 2026 {copyright_holder} ({short}). Open-source core released under the {esc(b["license"])} License.</span>
         <span>Built for clarity — zero ads, zero recruiter resume-reselling, zero blind auto-applying.</span>
       </div>
     </div>
@@ -405,6 +425,7 @@ def build_home(cfg: dict) -> str:
     short = esc(b["shortName"])
     sign_in = esc(app_url(cfg, "signInPath"))
     github_url = esc(cfg["urls"]["githubRepoUrl"])
+    repo_dir = esc(repo_dirname(cfg))
     faqs = faq_entries(cfg)[:5]
 
     faq_html = "\n".join(
@@ -842,7 +863,7 @@ def build_home(cfg: dict) -> str:
               <button type="button" id="copy-docker-btn" class="btn btn-secondary btn-sm">Copy</button>
             </div>
             <pre><code id="docker-quickstart-cmd">git clone {github_url}.git
-cd jobsearchHQ
+cd {repo_dir}
 docker compose up -d --build
 # Open http://localhost:8094/setup</code></pre>
             <p style="font-size:0.82rem;margin-top:12px;">
@@ -1243,6 +1264,7 @@ def build_beta(cfg: dict) -> str:
     setup_url = esc(app_url(cfg, "setupPath"))
     accept_invite = esc(app_url(cfg, "acceptInvitePath"))
     github_url = esc(cfg["urls"]["githubRepoUrl"])
+    repo_dir = esc(repo_dirname(cfg))
     issues_url = esc(cfg["urls"]["issuesUrl"])
     beta_email = esc(cfg["contact"]["betaEmail"])
     endpoint = esc(cfg["contact"].get("betaFormEndpoint") or "")
@@ -1266,8 +1288,8 @@ def build_beta(cfg: dict) -> str:
               <h3 style="margin:0;">Existing User</h3>
               <span class="badge badge-available">Live Route</span>
             </div>
-            <p style="margin-bottom:16px;">Already have an account on this workspace? Sign in with your email/password or configured OIDC SSO.</p>
-            <a class="btn btn-primary" style="margin-top:auto;" href="{sign_in}">Sign in ({sign_in})</a>
+            <p style="margin-bottom:16px;">Already have an account on this workspace? Sign in at <code>{sign_in}</code> with your email/password or configured OIDC SSO.</p>
+            <a class="btn btn-primary" style="margin-top:auto;" href="{sign_in}">Sign in to workspace</a>
           </article>
 
           <article class="card">
@@ -1297,14 +1319,14 @@ def build_beta(cfg: dict) -> str:
               Hosted workspaces are onboarded in small invite-only cohorts. Submit your details below to
               request an invite or share product feedback.
             </p>
-            <form id="beta-request-form" data-endpoint="{endpoint}" data-mailto="{beta_email}" novalidate>
+            <form id="beta-request-form" data-brand="{name}" data-endpoint="{endpoint}" data-mailto="{beta_email}" novalidate>
               <div class="field">
                 <label for="bf-name">Your name</label>
-                <input type="text" id="bf-name" name="name" autocomplete="name" required placeholder="Alex Morgan">
+                <input type="text" id="bf-name" name="name" autocomplete="name" required aria-required="true" placeholder="Alex Morgan">
               </div>
               <div class="field">
                 <label for="bf-email">Email address</label>
-                <input type="email" id="bf-email" name="email" autocomplete="email" required placeholder="you@example.com">
+                <input type="email" id="bf-email" name="email" autocomplete="email" required aria-required="true" placeholder="you@example.com">
               </div>
               <div class="field">
                 <label for="bf-interest">What are you reaching out about?</label>
@@ -1350,7 +1372,7 @@ def build_beta(cfg: dict) -> str:
               <h3>Self-Host Quick Start</h3>
               <p style="margin-bottom:12px;">Requires Docker with the Compose plugin.</p>
               <pre><code>git clone {github_url}.git
-cd jobsearchHQ
+cd {repo_dir}
 docker compose up -d --build
 # Create first admin at http://localhost:8094/setup</code></pre>
               <p style="font-size:0.86rem;margin-top:12px;">
@@ -1508,6 +1530,65 @@ def build_terms(cfg: dict) -> str:
     )
 
 
+def build_404(cfg: dict) -> str:
+    b = cfg["brand"]
+    name = esc(b["name"])
+    domain = esc(b["domain"])
+    sign_in = esc(app_url(cfg, "signInPath"))
+    support_email = esc(cfg["contact"]["supportEmail"])
+
+    body = f"""    <section class="error-page">
+      <div class="container">
+        <div class="error-hero">
+          <div class="error-code" aria-label="HTTP status 404">404 &middot; Page Not Found</div>
+          <h1>This page isn&rsquo;t in your pipeline</h1>
+          <p class="lead">
+            The link you followed on {name} may have moved, expired, or been typed incorrectly.
+            Jump back into the main site below or sign in to your workspace.
+          </p>
+          <div class="error-actions">
+            <a class="btn btn-primary btn-lg" href="/">Return to Overview</a>
+            <a class="btn btn-secondary btn-lg" href="/beta/">Request Beta Access</a>
+            <a class="btn btn-ghost btn-lg" href="{sign_in}">Sign in &rarr;</a>
+          </div>
+        </div>
+
+        <nav class="error-links-grid" aria-label="Helpful destinations">
+          <a class="error-link-card" href="/">
+            <strong>Overview &rarr;</strong>
+            <span>See how {name} turns scattered job boards into a scored, ready-to-apply pipeline.</span>
+          </a>
+          <a class="error-link-card" href="/features/">
+            <strong>Features &amp; Architecture &rarr;</strong>
+            <span>Inspect the verified capability matrix, multi-provider AI routing, and scoped Agent API.</span>
+          </a>
+          <a class="error-link-card" href="/beta/">
+            <strong>Beta Access &amp; Self-Hosting &rarr;</strong>
+            <span>Request an invite to Hosted Private Beta, accept an invite link, or deploy with Docker Compose.</span>
+          </a>
+          <a class="error-link-card" href="/faq/">
+            <strong>Frequently Asked Questions &rarr;</strong>
+            <span>Straight technical answers on privacy, BYO AI keys, multi-lane resumes, and approval gates.</span>
+          </a>
+        </nav>
+
+        <p class="error-support-note">
+          Still stuck on <code>{domain}</code>? Email <a href="mailto:{support_email}">{support_email}</a> and let us know which link brought you here.
+        </p>
+      </div>
+    </section>"""
+
+    return render_layout(
+        cfg,
+        route="/404.html",
+        title=f"Page Not Found (404) — {b['name']}",
+        description=f"The requested page on {b['name']} could not be found. Return to the overview, features, beta access, or FAQ page.",
+        body_html=body,
+        robots="noindex",
+        include_canonical=False,
+    )
+
+
 def build_sitemap(cfg: dict, routes: list[tuple[str, str, str]]) -> str:
     today = dt.date.today().isoformat()
     entries = []
@@ -1559,9 +1640,8 @@ def main() -> None:
     for name in ("styles.css", "site.js", "favicon.svg"):
         shutil.copy2(SRC_DIR / name, assets_dir / name)
 
-    # Copy verified clean product screenshots & logo from repo root/docs
+    # Copy verified clean product screenshots from docs/ (brand-neutral favicon.svg is used for marks)
     for src_path, dest_name in (
-        (REPO_ROOT / "logo.png", "logo.png"),
         (REPO_ROOT / "docs" / "dashboard.png", "dashboard.png"),
         (REPO_ROOT / "docs" / "screenshot_search.png", "screenshot_search.png"),
     ):
@@ -1571,7 +1651,7 @@ def main() -> None:
     # Render branded OG card SVG
     (assets_dir / "og-card.svg").write_text(render_og_svg(cfg), encoding="utf-8")
 
-    # Render all pages
+    # Render all indexable pages
     pages = [
         ("index.html", "/", "weekly", "1.0", build_home(cfg)),
         ("features/index.html", "/features/", "weekly", "0.9", build_features(cfg)),
@@ -1585,11 +1665,14 @@ def main() -> None:
     for rel, _route, _freq, _prio, html_out in pages:
         write_page(rel, html_out)
 
+    # Render branded noindex 404 error page (excluded from sitemap.xml)
+    write_page("404.html", build_404(cfg))
+
     sitemap_routes = [(route, freq, prio) for _rel, route, freq, prio, _h in pages]
     write_page("sitemap.xml", build_sitemap(cfg, sitemap_routes))
     write_page("robots.txt", build_robots(cfg))
 
-    print(f"Built {len(pages)} pages + sitemap.xml + robots.txt into {DIST_DIR}")
+    print(f"Built {len(pages)} pages + 404.html + sitemap.xml + robots.txt into {DIST_DIR}")
 
 
 if __name__ == "__main__":

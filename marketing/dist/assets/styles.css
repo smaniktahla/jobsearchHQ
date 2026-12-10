@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Public Marketing Site Styles — Job Search HQ (Config-driven brand)
+   Public Marketing Site Styles (Config-driven brand)
    Responsive, accessible, light/dark parity with the live workspace app.
    ========================================================================== */
 
@@ -117,6 +117,7 @@ code {
   border: 1px solid var(--border);
   padding: 0.1em 0.38em;
   border-radius: 5px;
+  overflow-wrap: anywhere;
 }
 
 pre {
@@ -136,6 +137,7 @@ pre code {
   border: 0;
   padding: 0;
   color: inherit;
+  overflow-wrap: normal;
 }
 
 /* Skip link */
@@ -152,7 +154,13 @@ pre code {
   text-decoration: none;
 }
 
-.skip-link:focus {
+:root[data-theme="dark"] .skip-link {
+  background: #2563eb;
+  color: #ffffff;
+}
+
+.skip-link:focus,
+.skip-link:focus-visible {
   left: 12px;
 }
 
@@ -319,8 +327,14 @@ pre code {
   font-weight: 500;
 }
 
-.mobile-nav a:hover {
+.mobile-nav a:hover,
+.mobile-nav a[aria-current="page"] {
   background: var(--bg-subtle);
+}
+
+.mobile-nav a[aria-current="page"] {
+  font-weight: 700;
+  color: var(--accent);
 }
 
 .mobile-nav-actions {
@@ -993,6 +1007,10 @@ figure {
   display: none;
 }
 
+.faq-item summary:focus-visible {
+  outline-offset: -3px;
+}
+
 .faq-item summary::after {
   content: "+";
   font-size: 1.25rem;
@@ -1144,6 +1162,87 @@ figure {
   background: radial-gradient(760px 280px at 20% -80px, var(--accent-soft), transparent 72%);
 }
 
+/* 404 Error Page */
+.error-page {
+  padding: 72px 0 64px;
+  background: radial-gradient(840px 360px at 50% -110px, var(--accent-soft), transparent 72%);
+}
+
+.error-hero {
+  text-align: center;
+  max-width: 680px;
+  margin: 0 auto 40px;
+}
+
+.error-code {
+  display: inline-block;
+  font-family: var(--font-mono);
+  font-size: 0.88rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+  padding: 5px 12px;
+  border-radius: 999px;
+  margin-bottom: 16px;
+}
+
+.error-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 26px;
+}
+
+.error-links-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  max-width: 820px;
+  margin: 0 auto;
+}
+
+.error-link-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 20px 22px;
+  text-decoration: none;
+  color: var(--text);
+  box-shadow: var(--shadow-sm);
+  transition: border-color 0.15s, box-shadow 0.15s, transform 0.12s;
+}
+
+.error-link-card:hover {
+  border-color: var(--accent);
+  box-shadow: var(--shadow-md);
+  color: var(--text);
+  transform: translateY(-1px);
+}
+
+.error-link-card strong {
+  font-size: 1rem;
+  color: var(--accent);
+}
+
+.error-link-card span {
+  font-size: 0.9rem;
+  color: var(--text-muted);
+}
+
+.error-support-note {
+  text-align: center;
+  margin-top: 28px;
+  font-size: 0.88rem;
+  color: var(--text-muted);
+}
+
 /* Footer */
 .site-footer {
   background: var(--bg-elev);
@@ -1232,11 +1331,17 @@ figure {
     display: inline-flex;
   }
 
+  .theme-btn {
+    width: 40px;
+    height: 40px;
+  }
+
   .section {
     padding: 54px 0;
   }
 
-  .hero {
+  .hero,
+  .error-page {
     padding: 46px 0 44px;
   }
 
@@ -1244,12 +1349,43 @@ figure {
   .grid-2,
   .steps-grid,
   .trust-strip,
-  .footer-grid {
+  .footer-grid,
+  .error-links-grid {
     grid-template-columns: 1fr;
   }
 
   .tour-panel {
     padding: 18px;
+  }
+}
+
+@media (max-width: 480px) {
+  .container {
+    padding: 0 16px;
+  }
+
+  .btn {
+    white-space: normal;
+    text-align: center;
+  }
+
+  .hero-actions .btn,
+  .error-actions .btn {
+    width: 100%;
+  }
+
+  .callout {
+    padding: 22px;
+  }
+
+  .form-card {
+    padding: 20px;
+  }
+}
+
+@media (max-width: 420px) {
+  .brand-beta-pill {
+    display: none;
   }
 }
 

@@ -65,7 +65,7 @@
       </div>
     </div>
 
-    <nav id="mobile-nav" class="mobile-nav" aria-label="Mobile navigation">
+    <nav id="mobile-nav" class="mobile-nav" aria-label="Mobile navigation" hidden>
       <ul>
         <li><a href="/">Overview</a></li>
         <li><a href="/features/">Features</a></li>
@@ -100,8 +100,8 @@
               <h3 style="margin:0;">Existing User</h3>
               <span class="badge badge-available">Live Route</span>
             </div>
-            <p style="margin-bottom:16px;">Already have an account on this workspace? Sign in with your email/password or configured OIDC SSO.</p>
-            <a class="btn btn-primary" style="margin-top:auto;" href="/auth/login">Sign in (/auth/login)</a>
+            <p style="margin-bottom:16px;">Already have an account on this workspace? Sign in at <code>/auth/login</code> with your email/password or configured OIDC SSO.</p>
+            <a class="btn btn-primary" style="margin-top:auto;" href="/auth/login">Sign in to workspace</a>
           </article>
 
           <article class="card">
@@ -131,14 +131,14 @@
               Hosted workspaces are onboarded in small invite-only cohorts. Submit your details below to
               request an invite or share product feedback.
             </p>
-            <form id="beta-request-form" data-endpoint="" data-mailto="beta@jobsearchhq.example" novalidate>
+            <form id="beta-request-form" data-brand="Job Search HQ" data-endpoint="" data-mailto="beta@jobsearchhq.example" novalidate>
               <div class="field">
                 <label for="bf-name">Your name</label>
-                <input type="text" id="bf-name" name="name" autocomplete="name" required placeholder="Alex Morgan">
+                <input type="text" id="bf-name" name="name" autocomplete="name" required aria-required="true" placeholder="Alex Morgan">
               </div>
               <div class="field">
                 <label for="bf-email">Email address</label>
-                <input type="email" id="bf-email" name="email" autocomplete="email" required placeholder="you@example.com">
+                <input type="email" id="bf-email" name="email" autocomplete="email" required aria-required="true" placeholder="you@example.com">
               </div>
               <div class="field">
                 <label for="bf-interest">What are you reaching out about?</label>

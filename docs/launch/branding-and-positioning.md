@@ -112,12 +112,31 @@ Designed to feel crisp, trustworthy, and seamlessly continuous with the live JSH
 
 ---
 
-## 6. Centralized Brand Configuration (Rename-Safe)
+## 6. Centralized Brand Configuration & 1-Command Rename Procedure
 
-To prevent naming decisions from blocking launch work, the marketing site reads all brand identity fields from [`marketing/brand.config.json`](../../marketing/brand.config.json):
-- `brand.name`, `brand.shortName`, `brand.tagline`, `brand.domain`, `brand.siteUrl`
-- `urls.appBaseUrl`, `urls.signInPath`, `urls.setupPath`, `urls.betaAccessUrl`, `urls.githubRepoUrl`, `urls.docsUrl`
-- `contact.email`, `contact.feedbackEmail`, `contact.privacyEmail`
-- `analytics` (pluggable, disabled by default)
+To keep commercial naming 100% configurable until Salil selects the final brand name, every marketing page, meta tag, canonical URL, social card (`assets/og-card.svg`), `404.html`, `sitemap.xml`, `robots.txt`, and JSON-LD block reads from a single file: [`marketing/brand.config.json`](../../marketing/brand.config.json).
 
-When Salil selects the final commercial name (e.g., `RoleTriage` or `ShortlistDeck`), updating `marketing/brand.config.json` and running `python3 marketing/build.py` regenerates every HTML page, `<title>`, Open Graph tag, canonical URL, `sitemap.xml`, `robots.txt`, and JSON-LD schema automatically.
+### Configurable Fields (`marketing/brand.config.json`)
+| Section | Keys | Controls |
+|---|---|---|
+| `brand` | `name`, `shortName`, `tagline`, `description`, `workingNameNotice`, `domain`, `siteUrl`, `copyrightHolder`, `license` | Header/footer brand marks, page `<title>` & meta descriptions, canonical URLs, `og-card.svg`, `404.html`, JSON-LD `SoftwareApplication`, and copyright notice |
+| `urls` | `appBaseUrl`, `signInPath`, `setupPath`, `acceptInvitePath`, `apiDocsPath`, `githubRepoUrl`, `issuesUrl` | Sign-in / setup / invite / API doc CTAs (same-origin when `appBaseUrl` is `""`, or cross-origin e.g. `https://app.<brand>.com`), GitHub links, and Docker `git clone` / `cd` commands |
+| `contact` | `betaEmail`, `supportEmail`, `privacyEmail`, `betaFormEndpoint` | Beta intake form `mailto:`/webhook target, Privacy Policy contact, Terms of Service contact, and `404.html` support link |
+| `beta` | `statusLabel`, `cohortNote`, `targetLaunch` | Header status pill, hero & `og-card.svg` status badge |
+| `analytics` | `provider`, `plausibleDomain`, `plausibleScriptSrc`, `cloudflareToken` | Pluggable privacy-first analytics (`"none"` by default, or `"cloudflare"` / `"plausible"`) |
+
+### 1-Command Rename Procedure
+Once the final commercial name and domain are approved (e.g., `RoleTriage` / `roletriage.com`):
+
+1. **Edit one file:** Update `marketing/brand.config.json` with the chosen `brand.*`, `urls.*`, and `contact.*` values.
+2. **Rebuild every static artifact in one command:**
+   ```bash
+   python3 marketing/build.py
+   ```
+   This regenerates all 7 indexable HTML pages (`index.html`, `features/`, `pricing/`, `faq/`, `beta/`, `privacy/`, `terms/`), the branded `noindex` `404.html`, `assets/og-card.svg`, `sitemap.xml`, and `robots.txt` into `marketing/dist/`.
+3. **Verify zero stale references:**
+   ```bash
+   pytest -v tests/test_marketing_site.py
+   ```
+
+*(Optional follow-up after rename: refresh `docs/dashboard.png` and `docs/screenshot_search.png` from the updated demo app if the in-app sidebar wordmark is also renamed.)*

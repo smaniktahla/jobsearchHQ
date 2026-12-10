@@ -1,10 +1,9 @@
-"""Automated build, SEO, link, accessibility, content-hygiene, and FastAPI route
-validation for the Job Search HQ public marketing website."""
+"""Automated build, SEO, link, accessibility, content-hygiene, 404, brand-config,
+and FastAPI route validation for the public marketing website."""
 
 from __future__ import annotations
 
 import json
-import re
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
@@ -29,6 +28,9 @@ EXPECTED_PAGES = {
     "/terms/": DIST_DIR / "terms" / "index.html",
 }
 
+ERROR_PAGE_404 = DIST_DIR / "404.html"
+ALL_HTML_PAGES = {**EXPECTED_PAGES, "/404.html": ERROR_PAGE_404}
+
 KNOWN_APP_ROUTES = {"/auth/login", "/setup", "/accept-invite", "/docs"}
 
 
@@ -49,12 +51,15 @@ def test_build_script_runs_cleanly_and_outputs_all_artifacts():
         check=True,
     )
     assert "Built 7 pages" in proc.stdout
-    for path in EXPECTED_PAGES.values():
+    assert "404.html" in proc.stdout
+    for path in ALL_HTML_PAGES.values():
         assert path.is_file() and path.stat().st_size > 1000, f"Missing or tiny page: {path}"
     assert (DIST_DIR / "sitemap.xml").is_file()
     assert (DIST_DIR / "robots.txt").is_file()
     for asset in ("styles.css", "site.js", "favicon.svg", "og-card.svg", "dashboard.png", "screenshot_search.png"):
         assert (DIST_DIR / "assets" / asset).is_file(), f"Missing built asset: {asset}"
+    # Unused hardcoded-brand logo.png should not be copied into dist/assets/
+    assert not (DIST_DIR / "assets" / "logo.png").exists()
 
 
 def test_seo_metadata_uniqueness_and_canonicals():
@@ -76,6 +81,9 @@ def test_seo_metadata_uniqueness_and_canonicals():
         assert desc not in seen_descs, f"Duplicate description on {route}"
         seen_descs.add(desc)
 
+        robots_tag = soup.find("meta", attrs={"name": "robots"})
+        assert robots_tag and robots_tag.get("content") == "index, follow", route
+
         canon = soup.find("link", attrs={"rel": "canonical"})
         expected_canon = f"{site_url}/" if route == "/" else f"{site_url}{route}"
         assert canon and canon.get("href") == expected_canon, (route, canon)
@@ -88,8 +96,29 @@ def test_seo_metadata_uniqueness_and_canonicals():
             assert tag and tag.get("content"), f"Missing {name} on {route}"
 
 
+def test_404_page_structure_noindex_and_recovery_links():
+    cfg = _load_cfg()
+    soup = _soup(ERROR_PAGE_404)
+
+    robots_tag = soup.find("meta", attrs={"name": "robots"})
+    assert robots_tag and robots_tag.get("content") == "noindex"
+    assert soup.find("link", attrs={"rel": "canonical"}) is None
+
+    title = (soup.title.string or "").strip() if soup.title else ""
+    assert "404" in title and cfg["brand"]["name"] in title
+
+    main = soup.find("main", id="main-content")
+    assert main is not None
+    main_hrefs = {a["href"].strip() for a in main.find_all("a", href=True)}
+    for required_dest in ("/", "/features/", "/beta/", "/faq/"):
+        assert required_dest in main_hrefs, f"404.html missing recovery link to {required_dest}"
+
+    support_email = cfg["contact"]["supportEmail"]
+    assert f"mailto:{support_email}" in main_hrefs
+
+
 def test_semantic_landmarks_and_accessibility():
-    for route, path in EXPECTED_PAGES.items():
+    for route, path in ALL_HTML_PAGES.items():
         raw = path.read_text(encoding="utf-8")
         assert raw.startswith("<!DOCTYPE html>"), route
         soup = _soup(path)
@@ -104,6 +133,10 @@ def test_semantic_landmarks_and_accessibility():
         assert soup.find("footer"), route
         skip = soup.find("a", class_="skip-link")
         assert skip and skip.get("href") == "#main-content", route
+
+        # Mobile nav starts hidden for assistive tech until toggled
+        mobile_nav = soup.find("nav", id="mobile-nav")
+        assert mobile_nav and mobile_nav.has_attr("hidden"), route
 
         # Exactly one H1 per page
         h1s = soup.find_all("h1")
@@ -127,7 +160,7 @@ def test_semantic_landmarks_and_accessibility():
 
 
 def test_internal_links_and_local_assets_resolve():
-    for route, path in EXPECTED_PAGES.items():
+    for route, path in ALL_HTML_PAGES.items():
         soup = _soup(path)
 
         for a in soup.find_all("a", href=True):
@@ -164,6 +197,7 @@ def test_sitemap_and_robots_valid():
     locs = {el.text.strip() for el in root.findall("s:url/s:loc", ns) if el.text}
     expected_locs = {f"{site_url}/" if r == "/" else f"{site_url}{r}" for r in EXPECTED_PAGES}
     assert locs == expected_locs
+    assert not any("404" in loc for loc in locs)
 
     robots = (DIST_DIR / "robots.txt").read_text(encoding="utf-8")
     assert "User-agent: *" in robots
@@ -190,11 +224,16 @@ def test_jsonld_structured_data():
 
 
 def test_content_hygiene_no_retired_jargon_or_redacted_screenshot():
-    for route, path in EXPECTED_PAGES.items():
+    for route, path in ALL_HTML_PAGES.items():
         text = path.read_text(encoding="utf-8")
         assert "w2_sniper" not in text.lower(), f"Internal jargon leaked on {route}"
         assert "sniper" not in text.lower(), f"Retired 'Sniper' wording leaked on {route}"
         assert "company-research.png" not in text, f"Redacted screenshot must not be published on {route}"
+    for src_file in (MARKETING_DIR / "src").iterdir():
+        if src_file.is_file():
+            src_text = src_file.read_text(encoding="utf-8")
+            assert "w2_sniper" not in src_text.lower(), src_file.name
+            assert "sniper" not in src_text.lower(), src_file.name
     assert not (DIST_DIR / "assets" / "company-research.png").exists()
 
 
@@ -204,8 +243,17 @@ def test_brand_config_centralization_rebrands_cleanly(monkeypatch, tmp_path):
     custom_cfg = _load_cfg()
     custom_cfg["brand"]["name"] = "RoleTriage"
     custom_cfg["brand"]["shortName"] = "RT"
+    custom_cfg["brand"]["tagline"] = "Triage roles faster. Apply with precision."
+    custom_cfg["brand"]["domain"] = "roletriage.com"
     custom_cfg["brand"]["siteUrl"] = "https://roletriage.com"
+    custom_cfg["brand"]["copyrightHolder"] = "RoleTriage Labs"
     custom_cfg["urls"]["appBaseUrl"] = "https://app.roletriage.com"
+    custom_cfg["urls"]["githubRepoUrl"] = "https://github.com/roletriage/roletriage-app"
+    custom_cfg["urls"]["issuesUrl"] = "https://github.com/roletriage/roletriage-app/issues"
+    custom_cfg["contact"]["betaEmail"] = "beta@roletriage.com"
+    custom_cfg["contact"]["supportEmail"] = "support@roletriage.com"
+    custom_cfg["contact"]["privacyEmail"] = "privacy@roletriage.com"
+    custom_cfg["beta"]["statusLabel"] = "Early Access"
 
     out_dir = tmp_path / "dist"
     cfg_file = tmp_path / "brand.config.json"
@@ -215,12 +263,80 @@ def test_brand_config_centralization_rebrands_cleanly(monkeypatch, tmp_path):
     monkeypatch.setattr(builder, "DIST_DIR", out_dir)
     builder.main()
 
+    generated_html = [
+        out_dir / "index.html",
+        out_dir / "features" / "index.html",
+        out_dir / "pricing" / "index.html",
+        out_dir / "faq" / "index.html",
+        out_dir / "beta" / "index.html",
+        out_dir / "privacy" / "index.html",
+        out_dir / "terms" / "index.html",
+        out_dir / "404.html",
+    ]
+    all_text_outputs = generated_html + [
+        out_dir / "assets" / "og-card.svg",
+        out_dir / "sitemap.xml",
+        out_dir / "robots.txt",
+    ]
+
+    forbidden_legacy_strings = (
+        "Job Search HQ",
+        "jobsearchhq.example",
+        "beta@jobsearchhq.example",
+        "support@jobsearchhq.example",
+        "privacy@jobsearchhq.example",
+        "cd jobsearchHQ",
+    )
+
+    for artifact in all_text_outputs:
+        content = artifact.read_text(encoding="utf-8")
+        for legacy in forbidden_legacy_strings:
+            assert legacy not in content, f"Hardcoded legacy string '{legacy}' leaked into {artifact.name}"
+
+    for page in generated_html:
+        content = page.read_text(encoding="utf-8")
+        assert "RoleTriage" in content, page
+        assert "RoleTriage Labs" in content, page
+        assert "Early Access" in content, page
+        assert 'href="https://app.roletriage.com/auth/login"' in content, page
+        assert 'content="https://roletriage.com/assets/og-card.svg"' in content, page
+
     index_html = (out_dir / "index.html").read_text(encoding="utf-8")
-    assert "RoleTriage" in index_html
+    assert "Triage roles faster. Apply with precision." in index_html
     assert 'href="https://roletriage.com/"' in index_html
-    assert 'href="https://app.roletriage.com/auth/login"' in index_html
-    assert "jobsearchhq.example" not in index_html
-    assert "https://roletriage.com/sitemap.xml" in (out_dir / "robots.txt").read_text(encoding="utf-8")
+    assert "cd roletriage-app" in index_html
+
+    features_html = (out_dir / "features" / "index.html").read_text(encoding="utf-8")
+    assert 'href="https://app.roletriage.com/docs"' in features_html
+
+    beta_html = (out_dir / "beta" / "index.html").read_text(encoding="utf-8")
+    assert 'data-brand="RoleTriage"' in beta_html
+    assert "beta@roletriage.com" in beta_html
+    assert "https://app.roletriage.com/setup" in beta_html
+    assert "https://app.roletriage.com/accept-invite" in beta_html
+    assert "cd roletriage-app" in beta_html
+
+    assert "privacy@roletriage.com" in (out_dir / "privacy" / "index.html").read_text(encoding="utf-8")
+    assert "support@roletriage.com" in (out_dir / "terms" / "index.html").read_text(encoding="utf-8")
+
+    not_found_html = (out_dir / "404.html").read_text(encoding="utf-8")
+    assert '<meta name="robots" content="noindex">' in not_found_html
+    assert "roletriage.com" in not_found_html
+    assert "support@roletriage.com" in not_found_html
+
+    og_svg = (out_dir / "assets" / "og-card.svg").read_text(encoding="utf-8")
+    assert "RoleTriage" in og_svg
+    assert "Triage roles faster. Apply with precision." in og_svg
+    assert "roletriage.com" in og_svg
+    assert "EARLY ACCESS" in og_svg
+
+    sitemap_xml = (out_dir / "sitemap.xml").read_text(encoding="utf-8")
+    assert "https://roletriage.com/" in sitemap_xml
+    assert "https://roletriage.com/features/" in sitemap_xml
+    assert "404" not in sitemap_xml
+
+    robots_txt = (out_dir / "robots.txt").read_text(encoding="utf-8")
+    assert "Sitemap: https://roletriage.com/sitemap.xml" in robots_txt
 
 
 def test_fastapi_marketing_site_integration(monkeypatch):
@@ -237,6 +353,23 @@ def test_fastapi_marketing_site_integration(monkeypatch):
 
     r_redir = client.get("/privacy", follow_redirects=False)
     assert r_redir.status_code == 301 and r_redir.headers["location"] == "/privacy/"
+
+    # Direct /404.html and browser HTML misses serve the branded noindex 404 page
+    r_404_direct = client.get("/404.html")
+    assert r_404_direct.status_code == 404
+    assert "text/html" in r_404_direct.headers["content-type"]
+    assert '<meta name="robots" content="noindex">' in r_404_direct.text
+
+    r_404_html = client.get("/does-not-exist-yet", headers={"Accept": "text/html,application/xhtml+xml"})
+    assert r_404_html.status_code == 404
+    assert "text/html" in r_404_html.headers["content-type"]
+    assert '<meta name="robots" content="noindex">' in r_404_html.text
+
+    # API routes must keep JSON 404 responses regardless of Accept header
+    r_404_api = client.get("/api/does-not-exist", headers={"Accept": "text/html"})
+    assert r_404_api.status_code == 404
+    assert "application/json" in r_404_api.headers["content-type"]
+    assert r_404_api.json() == {"detail": "Not Found"}
 
     assert client.get("/sitemap.xml").status_code == 200
     assert client.get("/robots.txt").status_code == 200

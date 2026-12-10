@@ -1,12 +1,12 @@
 # Public Marketing Website (`marketing/`)
 
-Zero-dependency static marketing site for Job Search HQ (config-driven for instant rebranding).
+Zero-dependency static marketing site (100% config-driven for instant 1-file rebranding).
 
 ## Structure
 - `brand.config.json` — Single source of truth for brand name, domain, canonical URLs, app links, contact email, and optional privacy-first analytics (`none`, `plausible`, or `cloudflare`).
 - `src/` — Stylesheet (`styles.css`), progressive-enhancement JS (`site.js`), and vector favicon (`favicon.svg`).
-- `build.py` — Builds complete static HTML pages, `sitemap.xml`, `robots.txt`, and `assets/` into `dist/`.
-- `preview.py` — Local static preview server.
+- `build.py` — Builds complete static HTML pages, branded `404.html` (`noindex`), `assets/og-card.svg`, `sitemap.xml`, `robots.txt`, and `assets/` into `dist/`.
+- `preview.py` — Local static preview server (with branded `404.html` fallback).
 - `dist/` — Pre-built output ready for Cloudflare Pages, Nginx, S3/R2, or FastAPI mounting via `marketing_site.py`.
 
 ## Build & Local Preview
