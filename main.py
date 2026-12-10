@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Optional
 
 import uvicorn
-from fastapi import Depends, FastAPI, File, HTTPException, Request, UploadFile
+from fastapi import Depends, FastAPI, File, Header, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
@@ -48,7 +48,7 @@ from pydantic import BaseModel
 from models import (
     ReviewStatus, AgentEvent, AgentEventType, AppConfig, ApplicationResult, SubmissionRecord,
     EmailCompose, EmailRecord, IntakeSource, Job, JobCreate, PostingEvidence,
-    JobStatus, JobUpdate, MarketLane, ProfileUpdate, User,
+    JobStatus, JobUpdate, MarketLane, ProfileUpdate, User, _is_http_url,
 )
 import docx_builder
 import docx_utils
@@ -110,6 +110,8 @@ def enrich_job(job: Job) -> dict:
     d["has_resume"] = job.has_resume_file
     d["has_cover_letters"] = job.has_cover_letter_files
     d["submission_unconfirmed"] = job.submission_unconfirmed
+    d["submission_attempted"] = job.submission_attempted
+    d["application_outcome"] = job.application_outcome
     return d
 
 
@@ -418,6 +420,42 @@ def admin_save_oidc(data: OidcConfig, user: User = Depends(get_current_user)):
 
 
 # ── Agent endpoints (API key auth — for job-agent automation) ─────────────────
+
+AGENT_CONTRACT_VERSION = "2026-12"
+AGENT_CAPABILITIES = {
+    "contract_version": AGENT_CONTRACT_VERSION,
+    "idempotent_application_result": True,
+    "supports_unconfirmed": True,
+    "supports_liveness_evidence": True,
+    "outcomes": [
+        "attempted",
+        "staged",
+        "submitted",
+        "applied",
+        "confirmed",
+        "unconfirmed",
+        "not_submitted",
+        "failed",
+        "blocked",
+    ],
+    "evidence_kinds": [
+        "closed_posting",
+        "accessibility_preflight",
+        "liveness",
+        "ats_resolution",
+    ],
+}
+_AGENT_CONTRACT_HEADERS = {
+    "X-JSHQ-Contract-Version": AGENT_CONTRACT_VERSION,
+    "X-JSHQ-Capabilities": "idempotent_application_result,supports_unconfirmed,supports_liveness_evidence",
+}
+
+
+@app.get("/api/agent/capabilities")
+def agent_capabilities(admin_id: str = agent_scope("executor_read")):
+    """Advertise supported agent contract features (idempotency, unconfirmed outcomes, liveness/ATS evidence)."""
+    return JSONResponse(AGENT_CAPABILITIES, headers={**_AGENT_CONTRACT_HEADERS, "Cache-Control": "no-store"})
+
 
 @app.get("/api/agent/ready-queue")
 def agent_ready_queue(admin_id: str = agent_scope("executor_read")):
@@ -1753,31 +1791,162 @@ _application_result_lock = threading.Lock()
 _EVIDENCE_KEYS = 20
 _EVIDENCE_LEN = 2000
 
+_OUTCOME_ALIASES = {
+    "confirmed": "confirmed",
+    "submitted": "confirmed",
+    "applied": "confirmed",
+    "unconfirmed": "unconfirmed",
+    "attempted": "attempted",
+    "staged": "staged",
+    "not_submitted": "not_submitted",
+    "not-submitted": "not_submitted",
+    "failed": "failed",
+    "blocked": "blocked",
+}
+_CONFIRMED_TERMINAL_STATUSES = {
+    JobStatus.APPLIED,
+    JobStatus.INTERVIEW,
+    JobStatus.OFFER,
+    JobStatus.REJECTED,
+}
+_NON_CONFIRMED_OUTCOMES = {"unconfirmed", "attempted", "staged", "failed", "blocked", "not_submitted"}
 
-def _apply_application_result(user_id: str, job_id: str, result: ApplicationResult) -> Job:
-    """Record an executor's application result. Idempotent by idempotency_key (a repeat returns the job
-    unchanged). outcome=unconfirmed records the attempt and holds the job out of the ready-queue without
-    marking it applied; outcome=not_submitted clears that hold. The lock makes check-and-record atomic
-    against a concurrent retry of the same report."""
-    outcome = (result.outcome or "").strip().lower()
-    if outcome not in ("", "confirmed", "unconfirmed", "not_submitted"):
-        raise HTTPException(400, "outcome must be confirmed, unconfirmed or not_submitted")
-    with _application_result_lock:
+
+def _resolve_outcome_and_status(result: ApplicationResult) -> tuple[str, Optional[JobStatus]]:
+    """Parse ApplicationResult.outcome and .status into (canonical_outcome, target_status).
+    Non-confirmed outcomes (unconfirmed, attempted, staged, failed, blocked, not_submitted)
+    never transition Job.status to APPLIED."""
+    raw_outcome = (result.outcome or "").strip().lower()
+    raw_status = (result.status or "").strip().lower()
+
+    if raw_outcome:
+        if raw_outcome not in _OUTCOME_ALIASES:
+            raise HTTPException(
+                400,
+                "outcome must be confirmed, submitted, applied, unconfirmed, attempted, staged, failed, blocked, or not_submitted",
+            )
+        canonical = _OUTCOME_ALIASES[raw_outcome]
+        if canonical == "confirmed":
+            if not raw_status or raw_status in ("submitted", "confirmed", "applied"):
+                return canonical, JobStatus.APPLIED
+            try:
+                parsed = JobStatus(raw_status)
+            except ValueError:
+                if raw_status in _OUTCOME_ALIASES:
+                    return canonical, JobStatus.APPLIED
+                raise HTTPException(400, f"Invalid status '{result.status}'")
+            return canonical, (parsed if parsed in _CONFIRMED_TERMINAL_STATUSES else JobStatus.APPLIED)
+        if raw_status and raw_status not in _OUTCOME_ALIASES:
+            try:
+                JobStatus(raw_status)
+            except ValueError:
+                raise HTTPException(400, f"Invalid status '{result.status}'")
+        return canonical, None
+
+    if raw_status in _NON_CONFIRMED_OUTCOMES or raw_status == "not-submitted":
+        return _OUTCOME_ALIASES[raw_status], None
+    if raw_status in ("", "applied", "submitted", "confirmed"):
+        return "confirmed", JobStatus.APPLIED
+    try:
+        parsed = JobStatus(raw_status)
+    except ValueError:
+        raise HTTPException(400, f"Invalid status '{result.status}'")
+    return ("confirmed" if parsed in _CONFIRMED_TERMINAL_STATUSES else ""), parsed
+
+
+def _apply_application_result(
+    user_id: str,
+    job_id: str,
+    result: ApplicationResult,
+    *,
+    header_idempotency_key: str = "",
+) -> tuple[Job, bool, str]:
+    """Record an executor's application result with server-side idempotency and monotonic
+    terminal-state protection.
+
+    Returns (job, idempotent_replay, effective_idempotency_key).
+
+    Idempotency semantics:
+      - Uses body `idempotency_key`, else `Idempotency-Key` header, else defaults to `(job_id, run_id)`.
+      - Replaying an already-recorded key (or the same `(job_id, run_id, outcome)`) returns the stored
+        job with `idempotent_replay=True` without mutating state or duplicating history/events/notes.
+    Monotonicity semantics:
+      - Once a job is in a confirmed terminal state (`applied`/`interview`/`offer`/`rejected`), a new
+        conflicting/stale run cannot downgrade it to `unconfirmed`, `attempted`, `staged`, `failed`,
+        `blocked`, `not_submitted`, or a non-terminal status (raises HTTP 409 Conflict).
+    """
+    canonical_outcome, target_status = _resolve_outcome_and_status(result)
+    run_id = (result.run_id or "").strip()
+    explicit_key = (result.idempotency_key or "").strip() or (header_idempotency_key or "").strip()
+
+    with _application_result_lock, storage.job_activity_lock:
         job = storage.load_job(user_id, job_id)
         if not job:
             raise HTTPException(404, "Job not found")
-        key = (result.idempotency_key or "").strip()
-        if key and any(r.idempotency_key == key for r in job.submissions):
-            return job
-        evidence = {str(k)[:100]: (v[:_EVIDENCE_LEN] if isinstance(v, str) else v)
-                    for k, v in list((result.evidence or {}).items())[:_EVIDENCE_KEYS]}
-        if key or outcome or result.run_id:
-            job.submissions.append(SubmissionRecord(idempotency_key=key, run_id=result.run_id, outcome=outcome or "confirmed",
-                                                    notes=result.notes[:_EVIDENCE_LEN], evidence=evidence))
-        if outcome in ("", "confirmed") and not (result.status == job.status == JobStatus.APPLIED):
-            job.update_status(result.status, applied_date=result.applied_at)
+
+        # 1. Idempotent replay check (exact key or same (job_id, run_id, outcome))
+        if explicit_key:
+            for existing in job.submissions:
+                if existing.idempotency_key == explicit_key:
+                    return job, True, explicit_key
+            effective_key = explicit_key
+        elif run_id:
+            desired_outcome = canonical_outcome or (target_status.value if target_status else "confirmed")
+            for existing in job.submissions:
+                if existing.run_id == run_id and existing.outcome == desired_outcome:
+                    return job, True, existing.idempotency_key or f"{job_id}:{run_id}"
+            effective_key = f"{job_id}:{run_id}" if desired_outcome == "confirmed" else f"{job_id}:{run_id}:{desired_outcome}"
+        else:
+            effective_key = ""
+
+        # 2. Monotonicity guard: never downgrade an already-confirmed job
+        already_confirmed = job.status in _CONFIRMED_TERMINAL_STATUSES
+        is_downgrade = already_confirmed and (
+            canonical_outcome in _NON_CONFIRMED_OUTCOMES
+            or (target_status is not None and target_status not in _CONFIRMED_TERMINAL_STATUSES)
+        )
+        if is_downgrade:
+            attempted = canonical_outcome or (target_status.value if target_status else "")
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    "code": "terminal_state_conflict",
+                    "message": f"Job is already confirmed ('{job.status.value}'); refusing to downgrade to '{attempted}'",
+                    "current_status": job.status.value,
+                    "attempted_outcome": attempted,
+                    "run_id": run_id,
+                },
+            )
+
+        # 3. Persist new receipt + state transition + audit event
+        evidence = {
+            str(k)[:100]: (v[:_EVIDENCE_LEN] if isinstance(v, str) else v)
+            for k, v in list((result.evidence or {}).items())[:_EVIDENCE_KEYS]
+        }
+        record_outcome = canonical_outcome or (target_status.value if target_status else "confirmed")
+        if effective_key or canonical_outcome or run_id:
+            job.submissions.append(
+                SubmissionRecord(
+                    idempotency_key=effective_key,
+                    run_id=run_id,
+                    outcome=record_outcome,
+                    notes=(result.notes or "")[:_EVIDENCE_LEN],
+                    portal_url=(result.portal_url or "")[:2048],
+                    error=(result.error or "")[:_EVIDENCE_LEN],
+                    evidence=evidence,
+                )
+            )
+        if target_status is not None and not (target_status == job.status == JobStatus.APPLIED):
+            job.update_status(target_status, applied_date=result.applied_at)
         if result.notes:
-            label = {"unconfirmed": "Submitted, confirmation not seen: ", "not_submitted": "Not submitted: "}.get(outcome, "")
+            label = {
+                "unconfirmed": "Submitted, confirmation not seen: ",
+                "not_submitted": "Not submitted: ",
+                "attempted": "Submit attempted: ",
+                "staged": "Application staged: ",
+                "failed": "Application failed: ",
+                "blocked": "Application blocked: ",
+            }.get(canonical_outcome, "")
             note = label + result.notes
             job.notes = (job.notes + "\n" + note).strip() if job.notes else note
         if result.portal_url:
@@ -1787,19 +1956,46 @@ def _apply_application_result(user_id: str, job_id: str, result: ApplicationResu
             ).strip() if job.follow_up.notes else portal_note
         if result.error:
             job.notes = (job.notes + f"\nAutomation error: {result.error}").strip()
+
+        event_type = AgentEventType.ERROR if canonical_outcome in ("failed", "blocked") else AgentEventType.SUBMIT
+        event_success = True if canonical_outcome == "confirmed" else (False if canonical_outcome in ("failed", "blocked") else None)
+        event_parts = [f"outcome={record_outcome}"]
+        if run_id:
+            event_parts.append(f"run_id={run_id}")
+        if result.notes:
+            event_parts.append(result.notes[:300])
+        elif result.error:
+            event_parts.append(result.error[:300])
+        job.agent_log.append(
+            AgentEvent(
+                event_type=event_type,
+                success=event_success,
+                notes=" | ".join(event_parts),
+            )
+        )
         job.updated_at = datetime.now(timezone.utc).isoformat()
-        storage.save_job(user_id, job)
-        return job
+        storage.save_job_activity(user_id, job)
+        return job, False, effective_key
 
 
 @app.post("/api/jobs/{job_id}/application-result")
 def record_application_result(
     job_id: str,
     result: ApplicationResult,
+    idempotency_key: Optional[str] = Header(default=None, alias="Idempotency-Key"),
     user: User = Depends(get_current_user),
 ):
-    """Called by Claude after attempting to submit an application."""
-    return enrich_job(_apply_application_result(user.id, job_id, result))
+    """Called after attempting to submit an application (session auth)."""
+    job, replayed, key = _apply_application_result(
+        user.id, job_id, result, header_idempotency_key=idempotency_key or ""
+    )
+    payload = enrich_job(job)
+    payload["idempotent_replay"] = replayed
+    payload["idempotency_key"] = key
+    return JSONResponse(
+        payload,
+        headers={**_AGENT_CONTRACT_HEADERS, "X-Idempotent-Replay": "true" if replayed else "false"},
+    )
 
 
 # ── Agent: ATS URL + event log ────────────────────────────────────────────────
@@ -1823,6 +2019,15 @@ def get_job_package(job_id: str, admin_id: str = agent_scope("executor_read")):
             "company": job.company,
             "url": job.url,
             "ats_url": job.ats_url,
+            "ats_vendor": job.ats_vendor,
+            "requisition_id": job.requisition_id,
+            "status": job.status,
+            "review_status": job.review_status,
+            "posting_status": job.posting_status,
+            "ready_to_apply": job.ready_to_apply,
+            "has_resume": job.has_resume_file,
+            "submission_unconfirmed": job.submission_unconfirmed,
+            "application_outcome": job.application_outcome,
             "score": job.effective_total, "model_score": job.score.total if job.score else None, "score_is_user": job.score_override is not None,
             "lane": job.market_lane,
             "recommended_resume": choice["lane"] or (job.score.recommended_resume if job.score else "base"),
@@ -1986,24 +2191,140 @@ def get_agent_log(job_id: str, admin_id: str = agent_scope("executor_read")):
 
 
 @app.post("/api/agent/jobs/{job_id}/application-result")
-def agent_record_application_result(job_id: str, result: ApplicationResult, admin_id: str = agent_scope("executor_write")):
-    """Agent-auth twin of /api/jobs/{job_id}/application-result — that endpoint requires
-    an OIDC session cookie, which no agent (Codex, dispatch.js, Hermes) can ever hold.
-    Called by an agent after attempting to submit an application."""
-    return enrich_job(_apply_application_result(admin_id, job_id, result))
+def agent_record_application_result(
+    job_id: str,
+    result: ApplicationResult,
+    idempotency_key: Optional[str] = Header(default=None, alias="Idempotency-Key"),
+    admin_id: str = agent_scope("executor_write"),
+):
+    """Agent-auth twin of /api/jobs/{job_id}/application-result — called by JobPilot
+    after attempting or confirming an application. Supports server-side idempotency,
+    distinct unconfirmed/attempted/staged/failed/blocked outcomes, and terminal monotonicity."""
+    job, replayed, key = _apply_application_result(
+        admin_id, job_id, result, header_idempotency_key=idempotency_key or ""
+    )
+    payload = enrich_job(job)
+    payload["idempotent_replay"] = replayed
+    payload["idempotency_key"] = key
+    return JSONResponse(
+        payload,
+        headers={**_AGENT_CONTRACT_HEADERS, "X-Idempotent-Replay": "true" if replayed else "false"},
+    )
+
+
+def _valid_ats_url(url: str) -> bool:
+    from urllib.parse import urlsplit
+    if not _is_http_url(url) or any(c.isspace() for c in url):
+        return False
+    parts = urlsplit(url)
+    return parts.username is None and parts.password is None
 
 
 @app.post("/api/agent/jobs/{job_id}/evidence")
 def agent_record_evidence(job_id: str, evidence: PostingEvidence, admin_id: str = agent_scope("executor_write")):
-    """Record a posting or accessibility observation in the job log."""
+    """Record structured liveness, closed-posting, accessibility, or ATS resolution evidence.
+    Appends an auditable AgentEvent and persists posting_status / ats_url / ats_vendor / requisition_id
+    so closed or expired postings are excluded from /api/agent/ready-queue."""
+    now = datetime.now(timezone.utc).isoformat()
+    observed_at = (evidence.observed_at or evidence.checked_at or now).strip()
+    checked_at = (evidence.checked_at or observed_at).strip()
+    posting_status = (evidence.posting_status or "").strip().lower()
+    if not posting_status and evidence.kind == "closed_posting":
+        posting_status = "closed"
+    ats_url = (evidence.ats_url or "").strip()
+    ats_vendor = (evidence.ats_vendor or "").strip().lower()
+    requisition_id = (evidence.requisition_id or "").strip()
+    reason = (evidence.reason or evidence.note or "").strip()
+    source = (evidence.source or "").strip()
+    verdict = (evidence.verdict or posting_status or ("ats_resolved" if ats_url else "")).strip()
+    url = (evidence.url or ats_url).strip()
+
+    if not any((posting_status, verdict, ats_url, ats_vendor, requisition_id)):
+        raise HTTPException(400, "Evidence must include posting_status, verdict, or ATS resolution fields")
+    if ats_url and not _valid_ats_url(ats_url):
+        raise HTTPException(400, "ats_url must be a valid http(s) URL without credentials")
+
+    normalized_evidence = evidence.model_copy(update={
+        "verdict": verdict,
+        "url": url,
+        "observed_at": observed_at,
+        "checked_at": checked_at,
+        "posting_status": posting_status,
+        "ats_url": ats_url,
+        "ats_vendor": ats_vendor,
+        "requisition_id": requisition_id,
+        "source": source,
+        "reason": reason,
+    })
+
     with storage.job_activity_lock:
         job = storage.load_job(admin_id, job_id)
         if not job:
             raise HTTPException(404, "Job not found")
-        event = AgentEvent(event_type=AgentEventType.EVIDENCE, evidence=evidence)
+        if posting_status in ("closed", "expired"):
+            if (job.posting_status or "").strip().lower() not in ("closed", "expired"):
+                job.posting_closed_at = observed_at
+            job.posting_status = posting_status
+            job.posting_checked_at = checked_at
+            job.posting_reason = reason or verdict or (f"HTTP {evidence.http_status}" if evidence.http_status else posting_status)
+            if source:
+                job.posting_source = source
+        elif posting_status == "open":
+            job.posting_status = "open"
+            job.posting_checked_at = checked_at
+            job.posting_closed_at = ""
+            job.posting_reason = reason or verdict or "open"
+            if source:
+                job.posting_source = source
+        elif posting_status == "unknown":
+            job.posting_checked_at = checked_at
+            if (job.posting_status or "").strip().lower() not in ("closed", "expired"):
+                job.posting_status = "unknown"
+                job.posting_reason = reason or verdict or "unknown"
+                if source:
+                    job.posting_source = source
+
+        if ats_url:
+            job.ats_url = ats_url
+        if ats_vendor:
+            job.ats_vendor = ats_vendor
+        if requisition_id:
+            job.requisition_id = requisition_id
+
+        note_parts = []
+        if posting_status:
+            note_parts.append(f"posting_status={posting_status}")
+        if ats_vendor:
+            note_parts.append(f"ats_vendor={ats_vendor}")
+        if evidence.http_status is not None:
+            note_parts.append(f"http={evidence.http_status}")
+        if source:
+            note_parts.append(f"source={source}")
+        if reason:
+            note_parts.append(reason[:300])
+        event = AgentEvent(
+            event_type=AgentEventType.EVIDENCE,
+            at=observed_at,
+            ats=ats_vendor,
+            notes=" | ".join(note_parts),
+            evidence=normalized_evidence,
+        )
         job.agent_log.append(event)
+        job.updated_at = now
         storage.save_job_activity(admin_id, job)
-        return {"id": job_id, "event": job.agent_log[-1].model_dump()}
+        return {
+            "id": job_id,
+            "event": job.agent_log[-1].model_dump(),
+            "posting_status": job.posting_status,
+            "posting_reason": job.posting_reason,
+            "posting_source": job.posting_source,
+            "posting_checked_at": job.posting_checked_at,
+            "posting_closed_at": job.posting_closed_at,
+            "ats_url": job.ats_url,
+            "ats_vendor": job.ats_vendor,
+            "requisition_id": job.requisition_id,
+            "ready_to_apply": job.ready_to_apply,
+        }
 
 
 @app.get("/api/agent/jobs/{job_id}/eligibility")

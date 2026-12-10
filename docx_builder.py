@@ -11,7 +11,7 @@ from docx.shared import Pt, Inches, RGBColor, Emu
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.oxml.ns import qn
 
-DATA_DIR = Path("/app/data")
+DATA_DIR = Path(os.environ.get("JSHQ_DATA_DIR", "/app/data"))
 GENERATED_DIR = DATA_DIR / "generated"
 
 # Colors matching the template
