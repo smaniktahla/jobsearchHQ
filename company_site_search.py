@@ -149,6 +149,44 @@ def _search_one_site(
     skipped: list[dict] = []
     errors: list[dict] = []
     company = site.company.strip() or _company_from_host(site.url)
+
+    # Upgrade known public ATS board URLs (Greenhouse, Lever, Ashby) to their official JSON APIs
+    # instead of brittle HTML scraping.
+    import ingestion
+    ats_match = ingestion.parse_ats_board_url(site.url)
+    if ats_match is not None:
+        ats_name, board_token = ats_match
+        jobs, err = ingestion.fetch_single_ats_board(ats_name, board_token, company_override=site.company)
+        if err is not None:
+            errors.append({
+                "source": company,
+                "url": site.url,
+                "category": err.category.value,
+                "error": f"{err.source}: {err.message}",
+            })
+            return created, skipped, errors, 0
+        from types import SimpleNamespace
+        synth_req = SimpleNamespace(
+            search_term=search_term,
+            location="",
+            results_wanted=results_wanted,
+            hours_old=0,
+            is_remote=False,
+            work_modes=[],
+            job_type="",
+            auto_score=auto_score,
+            skip_existing=skip_existing,
+        )
+        imported = ingestion.import_normalized_jobs(
+            jobs,
+            req=synth_req,
+            user_id=user_id,
+            dedup_index=dedup_index,
+            apply_term_filter=bool(search_term.strip()),
+            apply_hours_filter=False,
+        )
+        return imported["created"], imported["skipped"], imported["errors"], len(jobs)
+
     seed_urls = _seed_urls(site.url, search_term)
 
     with httpx.Client(follow_redirects=True, timeout=20, headers=_headers()) as client:
@@ -252,8 +290,10 @@ def _headers(user_agent: str | None = None) -> dict[str, str]:
 
 
 def _fetch(client: httpx.Client, url: str) -> str:
-    resp = client.get(url)
-    resp.raise_for_status()
+    import ingestion
+    resp, err = ingestion.request_with_backoff(client, "GET", url, source=urlparse(url).netloc or "company_site")
+    if err or resp is None:
+        raise RuntimeError(err.message if err else f"Failed to fetch {url}")
     return resp.text
 
 

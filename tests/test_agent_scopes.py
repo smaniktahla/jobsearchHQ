@@ -31,6 +31,7 @@ ROUTES = {
     ("GET", KEY_PATH): ("admin_session", None),
     ("POST", KEY_PATH): ("admin_session", None),
     ("GET", "/api/agent/ready-queue"): ("executor_read", None),
+    ("GET", "/api/agent/ingestion/health"): ("executor_read", None),
     ("GET", "/api/agent/jobs"): ("executor_read", None),
     ("GET", "/api/agent/profile"): ("executor_read", None),
     ("PUT", "/api/agent/profile"): ("management", {"name": "Synthetic"}),

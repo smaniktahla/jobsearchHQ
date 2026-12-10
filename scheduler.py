@@ -292,7 +292,13 @@ def get_recent_logs(count: int = 10) -> list[dict]:
     if not LOG_DIR.exists():
         return []
     logs = []
-    for f in sorted(LOG_DIR.glob("run_*.json"), reverse=True)[:count]:
+    # Sort by timestamp suffix (YYYYMMDD_HHMMSS) / mtime so newest runs come first across all users.
+    files = sorted(
+        LOG_DIR.glob("run_*.json"),
+        key=lambda p: (p.stem[-15:], p.stat().st_mtime),
+        reverse=True,
+    )
+    for f in files[:count]:
         try:
             logs.append(json.loads(f.read_text()))
         except Exception:
@@ -391,6 +397,7 @@ def run_daily_pipeline(user_id: str) -> dict:
                 location=config.scheduled_search_location,
                 sites=config.scheduled_search_sites,
                 company_sites=company_sites,
+                ats_boards=config.ats_boards,
                 results_wanted=config.scheduled_search_results,
                 hours_old=config.scheduled_search_hours_old,
                 is_remote=modes == ["remote"],
@@ -415,6 +422,7 @@ def run_daily_pipeline(user_id: str) -> dict:
                 "skipped": len(result.skipped),
                 "errors": len(result.errors),
                 "total_scraped": result.total_scraped,
+                "adapter_runs": result.adapter_runs,
             })
             logger.info(
                 f"[{user_id}] Search '{term}': {result.total_scraped} scraped, "
@@ -581,7 +589,12 @@ def _save_run_log(run_log: dict):
     log_path = LOG_DIR / f"run_{user_id}_{timestamp}.json"
     log_path.write_text(json.dumps(run_log, indent=2))
 
-    # Keep only last 30 logs total
-    logs = sorted(LOG_DIR.glob("run_*.json"), reverse=True)
-    for old_log in logs[30:]:
+    # Keep last 30 logs per user (sorted by timestamp suffix, not user_id prefix,
+    # so one user with an alphabetically later ID can never evict another user's logs).
+    user_logs = sorted(
+        LOG_DIR.glob(f"run_{user_id}_*.json"),
+        key=lambda p: (p.stem[-15:], p.stat().st_mtime),
+        reverse=True,
+    )
+    for old_log in user_logs[30:]:
         old_log.unlink()
