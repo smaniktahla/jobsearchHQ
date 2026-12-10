@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FAQ — Job Search HQ</title>
+  <meta name="description" content="Answers to common questions about Job Search HQ: AI providers, privacy, JobSpy boards, multi-lane resumes, Gmail integration, JobPilot API, and pricing.">
+  <link rel="canonical" href="https://jobsearchhq.example/faq/">
+  <meta name="robots" content="index, follow">
+  <meta name="theme-color" content="#1d4ed8">
+  <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Job Search HQ">
+  <meta property="og:title" content="FAQ — Job Search HQ">
+  <meta property="og:description" content="Answers to common questions about Job Search HQ: AI providers, privacy, JobSpy boards, multi-lane resumes, Gmail integration, JobPilot API, and pricing.">
+  <meta property="og:url" content="https://jobsearchhq.example/faq/">
+  <meta property="og:image" content="https://jobsearchhq.example/assets/og-card.svg">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="FAQ — Job Search HQ">
+  <meta name="twitter:description" content="Answers to common questions about Job Search HQ: AI providers, privacy, JobSpy boards, multi-lane resumes, Gmail integration, JobPilot API, and pricing.">
+  <meta name="twitter:image" content="https://jobsearchhq.example/assets/og-card.svg">
+  <script>
+    (function(){
+      try {
+        var s = localStorage.getItem('jshq-theme') || 'system';
+        var t = (s === 'light' || s === 'dark') ? s : (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+        document.documentElement.setAttribute('data-theme', t);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/styles.css">
+    <script type="application/ld+json">{"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "Is Job Search HQ another job board?", "acceptedAnswer": {"@type": "Answer", "text": "No. Job Search HQ is a private job-search workspace. It pulls listings from boards you already use (Indeed, LinkedIn, Google, Glassdoor, and ZipRecruiter via JobSpy), company career sites, pasted descriptions, URLs, and forwarded LinkedIn job alert emails—then helps you score, research, tailor documents, and track follow-ups in one place."}}, {"@type": "Question", "name": "Which AI providers are supported, and do I have to pay for a specific model?", "acceptedAnswer": {"@type": "Answer", "text": "JSHQ supports Anthropic (Claude), Google Gemini, OpenAI (or any OpenAI-compatible server), and local Ollama endpoints. You configure a Fast tier (scoring, metadata, research) and a Strong tier (tailored resumes, cover letters, outreach drafts) independently using your own API keys or local hardware."}}, {"@type": "Question", "name": "Does JSHQ automatically submit applications without asking me?", "acceptedAnswer": {"@type": "Answer", "text": "No. A job only enters the Ready-to-Apply queue after it scores at least 5/10, has verified tailored resume and cover letter .docx files on disk, is still an open posting, and receives explicit approval. Additional scheduled search pipelines always require manual approval."}}, {"@type": "Question", "name": "How do multi-lane resumes and additional search pipelines work?", "acceptedAnswer": {"@type": "Answer", "text": "You can upload up to three resume variants (Director, Base, and Contract—with custom labels and descriptions). The scorer recommends the best lane for each role, and you can override it on any job. Alongside your primary daily search, you can configure up to five Additional Job Pipelines with separate keywords, job types (Full Time, Contract, Part Time), work arrangements, resume lanes, and Tracker dashboard filters."}}, {"@type": "Question", "name": "What happens to my resume, profile, and job data?", "acceptedAnswer": {"@type": "Answer", "text": "In a self-hosted Docker deployment, all data lives locally in your ./data directory as JSON and Word files—no external database or third-party tracker. In Hosted Private Beta, each user has an isolated per-user data directory. When you run AI scoring or document generation, only the job and profile context needed for that task is sent to the AI provider you chose."}}, {"@type": "Question", "name": "How does the optional Gmail integration work?", "acceptedAnswer": {"@type": "Answer", "text": "Gmail integration is completely optional. If configured, you can send application emails over SMTP, poll a dedicated LinkedIn Job Alerts label via IMAP, and run a read-only nightly inbox scan that deterministically flags clear rejection emails on already-applied jobs while summarizing interview-sounding mail without automatically changing interview statuses."}}, {"@type": "Question", "name": "How much does it cost?", "acceptedAnswer": {"@type": "Answer", "text": "The self-hosted version of Job Search HQ is MIT-licensed and free to run with Docker Compose (you only cover any cloud AI or people-search API usage you choose to configure, or $0 with local Ollama). The hosted workspace is currently in free, invite-only Private Beta; commercial pricing tiers will be announced transparently before general availability."}}, {"@type": "Question", "name": "Can I connect JobPilot or my own automation agent?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. The Agent API uses X-API-Key authentication with two scopes: a management key and a rotatable executor key. Executors can read the ready queue, download .docx packages, and report application outcomes or posting evidence while being blocked (HTTP 403 + audit log) from management-only routes."}}]}</script>
+  <!-- Analytics disabled (privacy-first default; configure marketing/brand.config.json to enable) -->
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+
+  <header class="site-header" role="banner">
+    <div class="container header-inner">
+      <a class="brand-link" href="/">
+        <img class="brand-mark" src="/assets/favicon.svg" alt="" width="32" height="32">
+        <span>Job Search HQ</span>
+        <span class="brand-beta-pill">Private Beta</span>
+      </a>
+
+      <nav aria-label="Primary navigation">
+        <ul class="nav-links">
+          <li><a href="/">Overview</a></li>
+          <li><a href="/features/">Features</a></li>
+          <li><a href="/pricing/">Pricing &amp; Beta</a></li>
+          <li><a href="/faq/" aria-current="page">FAQ</a></li>
+          <li><a href="/beta/">Beta Access</a></li>
+        </ul>
+      </nav>
+
+      <div class="header-actions">
+        <button type="button" id="theme-toggle" class="theme-btn" aria-label="Toggle color theme" aria-pressed="false">☾</button>
+        <a class="btn btn-ghost btn-sign-in" href="/auth/login">Sign in</a>
+        <a class="btn btn-primary" href="/beta/">Join Beta</a>
+        <button type="button" id="mobile-menu-btn" class="mobile-menu-btn" aria-label="Open menu" aria-expanded="false" aria-controls="mobile-nav">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <nav id="mobile-nav" class="mobile-nav" aria-label="Mobile navigation">
+      <ul>
+        <li><a href="/">Overview</a></li>
+        <li><a href="/features/">Features</a></li>
+        <li><a href="/pricing/">Pricing &amp; Beta</a></li>
+        <li><a href="/faq/" aria-current="page">FAQ</a></li>
+        <li><a href="/beta/">Beta Access</a></li>
+      </ul>
+      <div class="mobile-nav-actions">
+        <a class="btn btn-secondary" href="/auth/login">Sign in to workspace</a>
+        <a class="btn btn-primary" href="/beta/">Request Beta Access</a>
+      </div>
+    </nav>
+  </header>
+
+  <main id="main-content" tabindex="-1">
+    <section class="page-banner">
+      <div class="container container-narrow">
+        <div class="eyebrow">Frequently Asked Questions</div>
+        <h1>How Job Search HQ works in practice</h1>
+        <p class="lead">
+          Direct, technical answers about AI providers, privacy, approval gates, multi-pipeline search,
+          and deployment options.
+        </p>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="container container-narrow">
+        <div class="faq-list">
+        <details class="faq-item">
+          <summary>Is Job Search HQ another job board?</summary>
+          <div class="faq-answer"><p>No. Job Search HQ is a private job-search workspace. It pulls listings from boards you already use (Indeed, LinkedIn, Google, Glassdoor, and ZipRecruiter via JobSpy), company career sites, pasted descriptions, URLs, and forwarded LinkedIn job alert emails—then helps you score, research, tailor documents, and track follow-ups in one place.</p></div>
+        </details>
+        <details class="faq-item">
+          <summary>Which AI providers are supported, and do I have to pay for a specific model?</summary>
+          <div class="faq-answer"><p>JSHQ supports Anthropic (Claude), Google Gemini, OpenAI (or any OpenAI-compatible server), and local Ollama endpoints. You configure a Fast tier (scoring, metadata, research) and a Strong tier (tailored resumes, cover letters, outreach drafts) independently using your own API keys or local hardware.</p></div>
+        </details>
+        <details class="faq-item">
+          <summary>Does JSHQ automatically submit applications without asking me?</summary>
+          <div class="faq-answer"><p>No. A job only enters the Ready-to-Apply queue after it scores at least 5/10, has verified tailored resume and cover letter .docx files on disk, is still an open posting, and receives explicit approval. Additional scheduled search pipelines always require manual approval.</p></div>
+        </details>
+        <details class="faq-item">
+          <summary>How do multi-lane resumes and additional search pipelines work?</summary>
+          <div class="faq-answer"><p>You can upload up to three resume variants (Director, Base, and Contract—with custom labels and descriptions). The scorer recommends the best lane for each role, and you can override it on any job. Alongside your primary daily search, you can configure up to five Additional Job Pipelines with separate keywords, job types (Full Time, Contract, Part Time), work arrangements, resume lanes, and Tracker dashboard filters.</p></div>
+        </details>
+        <details class="faq-item">
+          <summary>What happens to my resume, profile, and job data?</summary>
+          <div class="faq-answer"><p>In a self-hosted Docker deployment, all data lives locally in your ./data directory as JSON and Word files—no external database or third-party tracker. In Hosted Private Beta, each user has an isolated per-user data directory. When you run AI scoring or document generation, only the job and profile context needed for that task is sent to the AI provider you chose.</p></div>
+        </details>
+        <details class="faq-item">
+          <summary>How does the optional Gmail integration work?</summary>
+          <div class="faq-answer"><p>Gmail integration is completely optional. If configured, you can send application emails over SMTP, poll a dedicated LinkedIn Job Alerts label via IMAP, and run a read-only nightly inbox scan that deterministically flags clear rejection emails on already-applied jobs while summarizing interview-sounding mail without automatically changing interview statuses.</p></div>
+        </details>
+        <details class="faq-item">
+          <summary>How much does it cost?</summary>
+          <div class="faq-answer"><p>The self-hosted version of Job Search HQ is MIT-licensed and free to run with Docker Compose (you only cover any cloud AI or people-search API usage you choose to configure, or $0 with local Ollama). The hosted workspace is currently in free, invite-only Private Beta; commercial pricing tiers will be announced transparently before general availability.</p></div>
+        </details>
+        <details class="faq-item">
+          <summary>Can I connect JobPilot or my own automation agent?</summary>
+          <div class="faq-answer"><p>Yes. The Agent API uses X-API-Key authentication with two scopes: a management key and a rotatable executor key. Executors can read the ready queue, download .docx packages, and report application outcomes or posting evidence while being blocked (HTTP 403 + audit log) from management-only routes.</p></div>
+        </details>
+        </div>
+
+        <div class="callout" style="margin-top:36px;">
+          <div>
+            <h2 style="font-size:1.35rem;margin-bottom:6px;">Still have a question?</h2>
+            <p class="lead" style="font-size:0.95rem;">Reach out through our beta &amp; feedback page or open an issue on GitHub.</p>
+          </div>
+          <a class="btn btn-primary" href="/beta/#feedback">Contact &amp; Feedback</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer" role="contentinfo">
+    <div class="container">
+      <div class="footer-grid">
+        <div>
+          <a class="brand-link" href="/">
+            <img class="brand-mark" src="/assets/favicon.svg" alt="" width="28" height="28">
+            <span>Job Search HQ</span>
+          </a>
+          <p class="lead" style="font-size:0.9rem;margin-top:12px;">
+            Intelligent, private job-search management. Discover roles across boards and company career sites,
+            score fit transparently, prepare Word documents, and stay in control before you apply.
+          </p>
+          <p style="font-size:0.8rem;color:var(--text-muted);margin-top:10px;">
+            Private Beta — commercial brand finalization in progress. Core software is MIT-licensed.
+          </p>
+        </div>
+
+        <div class="footer-col">
+          <h3>Product</h3>
+          <ul>
+            <li><a href="/">Overview</a></li>
+            <li><a href="/features/">Features &amp; Architecture</a></li>
+            <li><a href="/pricing/">Pricing &amp; Beta</a></li>
+            <li><a href="/faq/">Frequently Asked Questions</a></li>
+          </ul>
+        </div>
+
+        <div class="footer-col">
+          <h3>Workspace</h3>
+          <ul>
+            <li><a href="/auth/login">Sign in</a></li>
+            <li><a href="/beta/">Request Private Beta</a></li>
+            <li><a href="/beta/#self-host">Self-Host with Docker</a></li>
+            <li><a href="https://github.com/smaniktahla/jobsearchHQ" rel="noopener noreferrer">GitHub Repository</a></li>
+          </ul>
+        </div>
+
+        <div class="footer-col">
+          <h3>Legal &amp; Trust</h3>
+          <ul>
+            <li><a href="/privacy/">Privacy Policy</a></li>
+            <li><a href="/terms/">Terms of Service</a></li>
+            <li><a href="/beta/#feedback">Contact &amp; Feedback</a></li>
+            <li><a href="/sitemap.xml">Sitemap</a></li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="footer-bottom">
+        <span>&copy; 2026 Job Search HQ (JSHQ). Open-source core released under the MIT License.</span>
+        <span>Built for clarity — zero ads, zero recruiter resume-reselling, zero blind auto-applying.</span>
+      </div>
+    </div>
+  </footer>
+
+  <script src="/assets/site.js" defer></script>
+</body>
+</html>

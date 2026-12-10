@@ -3049,13 +3049,26 @@ def scheduler_logs(count: int = 10, user: User = Depends(get_current_user)):
     return scheduler.get_recent_logs(count)
 
 
-# ── Static & root ─────────────────────────────────────────────────────────────
+# ── Static, marketing & root ─────────────────────────────────────────────────
+
+import marketing_site
 
 app.mount("/static", StaticFiles(directory="static"), name="static")
+marketing_site.register_marketing_routes(app)
+
+
+@app.get("/app", include_in_schema=False)
+def serve_app():
+    return FileResponse("static/index.html")
 
 
 @app.get("/")
-def serve_root():
+def serve_root(request: Request):
+    if marketing_site.marketing_root_enabled():
+        from auth import get_session_from_cookie
+        session = get_session_from_cookie(request)
+        authed = bool(session and session_is_valid(session))
+        return marketing_site.serve_root_or_marketing(request, authed)
     return FileResponse("static/index.html")
 
 

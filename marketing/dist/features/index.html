@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Features &amp; Architecture — Job Search HQ</title>
+  <meta name="description" content="Explore every verified feature of Job Search HQ: multi-pipeline search, 0–10 scoring rubric, tailored Word documents, multi-provider AI routing, company research, and scoped Agent API.">
+  <link rel="canonical" href="https://jobsearchhq.example/features/">
+  <meta name="robots" content="index, follow">
+  <meta name="theme-color" content="#1d4ed8">
+  <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Job Search HQ">
+  <meta property="og:title" content="Features &amp; Architecture — Job Search HQ">
+  <meta property="og:description" content="Explore every verified feature of Job Search HQ: multi-pipeline search, 0–10 scoring rubric, tailored Word documents, multi-provider AI routing, company research, and scoped Agent API.">
+  <meta property="og:url" content="https://jobsearchhq.example/features/">
+  <meta property="og:image" content="https://jobsearchhq.example/assets/og-card.svg">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Features &amp; Architecture — Job Search HQ">
+  <meta name="twitter:description" content="Explore every verified feature of Job Search HQ: multi-pipeline search, 0–10 scoring rubric, tailored Word documents, multi-provider AI routing, company research, and scoped Agent API.">
+  <meta name="twitter:image" content="https://jobsearchhq.example/assets/og-card.svg">
+  <script>
+    (function(){
+      try {
+        var s = localStorage.getItem('jshq-theme') || 'system';
+        var t = (s === 'light' || s === 'dark') ? s : (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+        document.documentElement.setAttribute('data-theme', t);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/styles.css">
+    <script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Job Search HQ", "alternateName": "JSHQ", "applicationCategory": "BusinessApplication", "operatingSystem": "Web, Docker (Linux, macOS, Windows)", "description": "An intelligent, private job-search workspace that discovers roles across boards and company career sites, scores fit transparently with your choice of AI provider, drafts tailored Word resumes and cover letters, researches hiring contacts, and tracks every follow-up.", "url": "https://jobsearchhq.example/", "license": "https://opensource.org/licenses/MIT", "offers": [{"@type": "Offer", "name": "Self-Hosted Open Source (MIT)", "price": "0", "priceCurrency": "USD", "availability": "https://schema.org/InStock"}, {"@type": "Offer", "name": "Hosted Private Beta (Invite-Only)", "price": "0", "priceCurrency": "USD", "availability": "https://schema.org/LimitedAvailability"}]}</script>
+  <!-- Analytics disabled (privacy-first default; configure marketing/brand.config.json to enable) -->
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+
+  <header class="site-header" role="banner">
+    <div class="container header-inner">
+      <a class="brand-link" href="/">
+        <img class="brand-mark" src="/assets/favicon.svg" alt="" width="32" height="32">
+        <span>Job Search HQ</span>
+        <span class="brand-beta-pill">Private Beta</span>
+      </a>
+
+      <nav aria-label="Primary navigation">
+        <ul class="nav-links">
+          <li><a href="/">Overview</a></li>
+          <li><a href="/features/" aria-current="page">Features</a></li>
+          <li><a href="/pricing/">Pricing &amp; Beta</a></li>
+          <li><a href="/faq/">FAQ</a></li>
+          <li><a href="/beta/">Beta Access</a></li>
+        </ul>
+      </nav>
+
+      <div class="header-actions">
+        <button type="button" id="theme-toggle" class="theme-btn" aria-label="Toggle color theme" aria-pressed="false">☾</button>
+        <a class="btn btn-ghost btn-sign-in" href="/auth/login">Sign in</a>
+        <a class="btn btn-primary" href="/beta/">Join Beta</a>
+        <button type="button" id="mobile-menu-btn" class="mobile-menu-btn" aria-label="Open menu" aria-expanded="false" aria-controls="mobile-nav">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <nav id="mobile-nav" class="mobile-nav" aria-label="Mobile navigation">
+      <ul>
+        <li><a href="/">Overview</a></li>
+        <li><a href="/features/" aria-current="page">Features</a></li>
+        <li><a href="/pricing/">Pricing &amp; Beta</a></li>
+        <li><a href="/faq/">FAQ</a></li>
+        <li><a href="/beta/">Beta Access</a></li>
+      </ul>
+      <div class="mobile-nav-actions">
+        <a class="btn btn-secondary" href="/auth/login">Sign in to workspace</a>
+        <a class="btn btn-primary" href="/beta/">Request Beta Access</a>
+      </div>
+    </nav>
+  </header>
+
+  <main id="main-content" tabindex="-1">
+    <section class="page-banner">
+      <div class="container">
+        <div class="eyebrow">Product Capabilities &amp; Architecture</div>
+        <h1>Every capability in Job Search HQ, honestly labeled</h1>
+        <p class="lead" style="max-width:740px;">
+          A complete breakdown of what is available in the codebase today, what is opt-in, and what is
+          planned on the commercial roadmap.
+        </p>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="container">
+        <div class="section-header">
+          <h2>Feature Status Matrix</h2>
+          <p class="lead">Verified directly against the application source code.</p>
+        </div>
+
+        <div class="table-scroll">
+          <table class="data-table">
+            <thead>
+              <tr><th>Capability</th><th>Status</th><th>Verified Details</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Multi-Board &amp; Company Site Discovery</strong></td>
+                <td><span class="badge badge-available">Available</span></td>
+                <td>Queries Indeed, LinkedIn, Google, Glassdoor, and ZipRecruiter via JobSpy plus user-configured company career sites. Background execution with per-board status and graceful stop.</td>
+              </tr>
+              <tr>
+                <td><strong>Multi-Lane Scheduled Pipelines</strong></td>
+                <td><span class="badge badge-available">Available</span></td>
+                <td>Primary daily board search plus up to 5 Additional Job Pipelines, each with independent keywords (up to 10 lines), job type (All/Full Time/Contract/Part Time), work arrangement (Remote/Hybrid/In-person), resume lane, and Tracker dashboard filter.</td>
+              </tr>
+              <tr>
+                <td><strong>Transparent 0–10 Fit Scoring</strong></td>
+                <td><span class="badge badge-available">Available</span></td>
+                <td>Skills Match (0–4), Scope/Impact (0–3), Pay Alignment (0–2), Gut Interest (0–1), keyword gaps, red flags, deal-breaker cuts, manual score overrides, and full score history.</td>
+              </tr>
+              <tr>
+                <td><strong>Tailored .docx Resumes &amp; Cover Letters</strong></td>
+                <td><span class="badge badge-available">Available</span></td>
+                <td>Up to 3 uploaded resume lanes (Director, Base, Contract—custom labels), built-in ATS template or custom uploaded .docx layout template, optional writing samples for tone, and 3 cover-letter variants (Direct, Consultative, Brief).</td>
+              </tr>
+              <tr>
+                <td><strong>Company &amp; People Research</strong></td>
+                <td><span class="badge badge-available">Available</span></td>
+                <td>Web search for official company domains and relevant contacts (Claude web search or optional SearXNG + local model), plus optional per-account People Data Labs, Hunter, and Apollo integrations with 30-day caching.</td>
+              </tr>
+              <tr>
+                <td><strong>Posting Liveness &amp; Auto-Archive</strong></td>
+                <td><span class="badge badge-available">Available</span></td>
+                <td>Nightly checks mark closed postings so they drop out of Ready to Apply. Older low-scoring jobs archive automatically (never deleting data and never archiving Applied, Interview, or Offer roles).</td>
+              </tr>
+              <tr>
+                <td><strong>Follow-Ups &amp; Gmail Integration</strong></td>
+                <td><span class="badge badge-optional">Optional</span></td>
+                <td>Configurable follow-up reminders (default 14 days), confirmation email parsing (including interview-request detection on pasted emails), optional SMTP sending, LinkedIn Job Alerts IMAP intake, and read-only nightly Gmail rejection scanning.</td>
+              </tr>
+              <tr>
+                <td><strong>Private LinkedIn Network Directory</strong></td>
+                <td><span class="badge badge-optional">Optional</span></td>
+                <td>Off by default. Import your own LinkedIn connections CSV (up to 10 MB) with preview-before-commit, search by employer, resolve duplicates, and export or delete all network data anytime.</td>
+              </tr>
+              <tr>
+                <td><strong>Scoped Agent API &amp; JobPilot Handoff</strong></td>
+                <td><span class="badge badge-available">Available</span></td>
+                <td><code>X-API-Key</code> authentication with separate management and rotatable executor keys, strict Ready-to-Apply checks, idempotent application-result reporting, and scope-denied audit logging.</td>
+              </tr>
+              <tr>
+                <td><strong>Accounts, Invites &amp; OIDC SSO</strong></td>
+                <td><span class="badge badge-available">Available</span></td>
+                <td>Per-user isolated storage, scrypt password auth, HTTP-only HMAC cookies, admin-created 7-day one-time invite links (<code>/accept-invite</code>), first-login setup wizard, and optional OIDC SSO.</td>
+              </tr>
+              <tr>
+                <td><strong>In-App Help &amp; Feedback Drawer</strong></td>
+                <td><span class="badge badge-optional">Optional</span></td>
+                <td>Built-in page-aware Help drawer (<code>?</code>). When connected to a ticket backend, users can send help/bug/idea messages with an optional screenshot redaction canvas.</td>
+              </tr>
+              <tr>
+                <td><strong>Self-Service Signup &amp; Commercial Billing</strong></td>
+                <td><span class="badge badge-planned">Planned</span></td>
+                <td>Not yet enabled. Hosted access currently uses invite-only Private Beta; self-service registration and paid tiers are planned prior to commercial GA.</td>
+              </tr>
+              <tr>
+                <td><strong>Automated Inbox Interview-Status Promotion</strong></td>
+                <td><span class="badge badge-planned">Planned</span></td>
+                <td>Today, pasted confirmation emails detect interview requests and the nightly Gmail scan reports interview-sounding mail in its summary without auto-mutating job status.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section-alt">
+      <div class="container">
+        <div class="section-header">
+          <h2>Multi-Provider AI Routing</h2>
+          <p class="lead">
+            Configure your <strong>Fast</strong> tier (scoring, metadata, research) and <strong>Strong</strong> tier
+            (resumes, cover letters, outreach messages) independently in <strong>Settings &rarr; AI</strong>.
+          </p>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <h3>Cloud Providers (BYO API Key)</h3>
+            <ul class="check-list">
+              <li><strong>Anthropic (Claude):</strong> Supported for Fast and Strong tiers plus web-search company research.</li>
+              <li><strong>Google Gemini:</strong> Supported for Fast and Strong tiers with built-in truncation detection.</li>
+              <li><strong>OpenAI &amp; Compatible Servers:</strong> Works with OpenAI API keys or a custom OpenAI-compatible base URL.</li>
+            </ul>
+          </div>
+          <div class="card">
+            <h3>Local &amp; Self-Hosted Inference</h3>
+            <ul class="check-list">
+              <li><strong>Ollama:</strong> Connect a local or LAN Ollama server for zero-API-cost scoring and drafting.</li>
+              <li><strong>Batch Ollama Split:</strong> Optional separate batch Ollama URL so large nightly scoring or backfill runs never slow down interactive use.</li>
+              <li><strong>Connection Tests:</strong> Built-in per-provider health checks before you run a pipeline.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="container">
+        <div class="grid-2" style="align-items:start;">
+          <div class="card">
+            <div class="card-top">
+              <h3 style="margin:0;">Scoped Agent API &amp; OpenAPI Reference</h3>
+              <span class="badge badge-available">Available</span>
+            </div>
+            <p style="margin-bottom:12px;">
+              JSHQ exposes browser session routes for the web app and <code>X-API-Key</code> routes for
+              automation agents such as JobPilot. Management keys control review and intake; rotatable executor
+              keys can only read the ready queue, download verified .docx files, and submit outcomes or evidence.
+            </p>
+            <p style="font-size:0.86rem;">
+              Running your own instance? Interactive Swagger documentation is generated automatically at
+              <a href="/docs"><code>/docs</code></a> (FastAPI OpenAPI).
+            </p>
+          </div>
+          <div class="card">
+            <div class="card-top">
+              <h3 style="margin:0;">Security &amp; Data Isolation</h3>
+              <span class="badge badge-available">Available</span>
+            </div>
+            <p>
+              Each user's jobs, resumes, templates, API keys, and optional network contacts live in an isolated
+              per-user storage directory. Network-accessible initial deployments can require a server-side
+              <code>JSHQ_SETUP_TOKEN</code> before creating the first admin account.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer" role="contentinfo">
+    <div class="container">
+      <div class="footer-grid">
+        <div>
+          <a class="brand-link" href="/">
+            <img class="brand-mark" src="/assets/favicon.svg" alt="" width="28" height="28">
+            <span>Job Search HQ</span>
+          </a>
+          <p class="lead" style="font-size:0.9rem;margin-top:12px;">
+            Intelligent, private job-search management. Discover roles across boards and company career sites,
+            score fit transparently, prepare Word documents, and stay in control before you apply.
+          </p>
+          <p style="font-size:0.8rem;color:var(--text-muted);margin-top:10px;">
+            Private Beta — commercial brand finalization in progress. Core software is MIT-licensed.
+          </p>
+        </div>
+
+        <div class="footer-col">
+          <h3>Product</h3>
+          <ul>
+            <li><a href="/">Overview</a></li>
+            <li><a href="/features/">Features &amp; Architecture</a></li>
+            <li><a href="/pricing/">Pricing &amp; Beta</a></li>
+            <li><a href="/faq/">Frequently Asked Questions</a></li>
+          </ul>
+        </div>
+
+        <div class="footer-col">
+          <h3>Workspace</h3>
+          <ul>
+            <li><a href="/auth/login">Sign in</a></li>
+            <li><a href="/beta/">Request Private Beta</a></li>
+            <li><a href="/beta/#self-host">Self-Host with Docker</a></li>
+            <li><a href="https://github.com/smaniktahla/jobsearchHQ" rel="noopener noreferrer">GitHub Repository</a></li>
+          </ul>
+        </div>
+
+        <div class="footer-col">
+          <h3>Legal &amp; Trust</h3>
+          <ul>
+            <li><a href="/privacy/">Privacy Policy</a></li>
+            <li><a href="/terms/">Terms of Service</a></li>
+            <li><a href="/beta/#feedback">Contact &amp; Feedback</a></li>
+            <li><a href="/sitemap.xml">Sitemap</a></li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="footer-bottom">
+        <span>&copy; 2026 Job Search HQ (JSHQ). Open-source core released under the MIT License.</span>
+        <span>Built for clarity — zero ads, zero recruiter resume-reselling, zero blind auto-applying.</span>
+      </div>
+    </div>
+  </footer>
+
+  <script src="/assets/site.js" defer></script>
+</body>
+</html>

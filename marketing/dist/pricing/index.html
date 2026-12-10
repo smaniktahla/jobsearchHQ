@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pricing &amp; Private Beta — Job Search HQ</title>
+  <meta name="description" content="Transparent access and pricing for Job Search HQ: free MIT-licensed self-hosting, free invite-only Hosted Private Beta, and planned commercial tiers.">
+  <link rel="canonical" href="https://jobsearchhq.example/pricing/">
+  <meta name="robots" content="index, follow">
+  <meta name="theme-color" content="#1d4ed8">
+  <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Job Search HQ">
+  <meta property="og:title" content="Pricing &amp; Private Beta — Job Search HQ">
+  <meta property="og:description" content="Transparent access and pricing for Job Search HQ: free MIT-licensed self-hosting, free invite-only Hosted Private Beta, and planned commercial tiers.">
+  <meta property="og:url" content="https://jobsearchhq.example/pricing/">
+  <meta property="og:image" content="https://jobsearchhq.example/assets/og-card.svg">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Pricing &amp; Private Beta — Job Search HQ">
+  <meta name="twitter:description" content="Transparent access and pricing for Job Search HQ: free MIT-licensed self-hosting, free invite-only Hosted Private Beta, and planned commercial tiers.">
+  <meta name="twitter:image" content="https://jobsearchhq.example/assets/og-card.svg">
+  <script>
+    (function(){
+      try {
+        var s = localStorage.getItem('jshq-theme') || 'system';
+        var t = (s === 'light' || s === 'dark') ? s : (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+        document.documentElement.setAttribute('data-theme', t);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/styles.css">
+    <script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Job Search HQ", "alternateName": "JSHQ", "applicationCategory": "BusinessApplication", "operatingSystem": "Web, Docker (Linux, macOS, Windows)", "description": "An intelligent, private job-search workspace that discovers roles across boards and company career sites, scores fit transparently with your choice of AI provider, drafts tailored Word resumes and cover letters, researches hiring contacts, and tracks every follow-up.", "url": "https://jobsearchhq.example/", "license": "https://opensource.org/licenses/MIT", "offers": [{"@type": "Offer", "name": "Self-Hosted Open Source (MIT)", "price": "0", "priceCurrency": "USD", "availability": "https://schema.org/InStock"}, {"@type": "Offer", "name": "Hosted Private Beta (Invite-Only)", "price": "0", "priceCurrency": "USD", "availability": "https://schema.org/LimitedAvailability"}]}</script>
+  <!-- Analytics disabled (privacy-first default; configure marketing/brand.config.json to enable) -->
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+
+  <header class="site-header" role="banner">
+    <div class="container header-inner">
+      <a class="brand-link" href="/">
+        <img class="brand-mark" src="/assets/favicon.svg" alt="" width="32" height="32">
+        <span>Job Search HQ</span>
+        <span class="brand-beta-pill">Private Beta</span>
+      </a>
+
+      <nav aria-label="Primary navigation">
+        <ul class="nav-links">
+          <li><a href="/">Overview</a></li>
+          <li><a href="/features/">Features</a></li>
+          <li><a href="/pricing/" aria-current="page">Pricing &amp; Beta</a></li>
+          <li><a href="/faq/">FAQ</a></li>
+          <li><a href="/beta/">Beta Access</a></li>
+        </ul>
+      </nav>
+
+      <div class="header-actions">
+        <button type="button" id="theme-toggle" class="theme-btn" aria-label="Toggle color theme" aria-pressed="false">☾</button>
+        <a class="btn btn-ghost btn-sign-in" href="/auth/login">Sign in</a>
+        <a class="btn btn-primary" href="/beta/">Join Beta</a>
+        <button type="button" id="mobile-menu-btn" class="mobile-menu-btn" aria-label="Open menu" aria-expanded="false" aria-controls="mobile-nav">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <nav id="mobile-nav" class="mobile-nav" aria-label="Mobile navigation">
+      <ul>
+        <li><a href="/">Overview</a></li>
+        <li><a href="/features/">Features</a></li>
+        <li><a href="/pricing/" aria-current="page">Pricing &amp; Beta</a></li>
+        <li><a href="/faq/">FAQ</a></li>
+        <li><a href="/beta/">Beta Access</a></li>
+      </ul>
+      <div class="mobile-nav-actions">
+        <a class="btn btn-secondary" href="/auth/login">Sign in to workspace</a>
+        <a class="btn btn-primary" href="/beta/">Request Beta Access</a>
+      </div>
+    </nav>
+  </header>
+
+  <main id="main-content" tabindex="-1">
+    <section class="page-banner">
+      <div class="container">
+        <div class="eyebrow">Pricing &amp; Beta Transparency</div>
+        <h1>Honest access options—no hidden markups</h1>
+        <p class="lead" style="max-width:740px;">
+          Job Search HQ is available today as an MIT-licensed self-hosted application and as a free, invite-only
+          Hosted Private Beta. Commercial subscription tiers are not yet billed and will be published with
+          advance notice before general availability.
+        </p>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="container">
+        <div class="grid-3">
+          <article class="pricing-card">
+            <div class="card-top">
+              <h3 style="margin:0;">Self-Hosted (MIT)</h3>
+              <span class="badge badge-available">Available Now</span>
+            </div>
+            <div class="price-figure">$0</div>
+            <div class="price-sub">Forever free under the MIT License</div>
+            <ul class="check-list" style="margin-bottom:24px;">
+              <li>Run locally or on your own server via Docker Compose</li>
+              <li>Unlimited pipelines (up to 5 additional tracks per account), jobs, and .docx exports</li>
+              <li>Multi-user local accounts, 7-day invite links, and optional OIDC SSO</li>
+              <li>Bring your own AI keys or run Ollama locally</li>
+            </ul>
+            <a class="btn btn-secondary" href="/beta/#self-host">Self-Host Quick Start</a>
+          </article>
+
+          <article class="pricing-card pricing-card-featured">
+            <div class="card-top">
+              <h3 style="margin:0;">Hosted Private Beta</h3>
+              <span class="badge badge-beta">Current Cohort</span>
+            </div>
+            <div class="price-figure">$0 <span style="font-size:0.95rem;font-weight:600;color:var(--text-muted);">during beta</span></div>
+            <div class="price-sub">Invite-only managed hosting · No card required</div>
+            <ul class="check-list" style="margin-bottom:24px;">
+              <li>Zero server setup — onboard with a one-time invite link</li>
+              <li>Per-user isolated workspace with the first-login setup wizard</li>
+              <li>Connect your own Anthropic, Gemini, OpenAI, or people-search keys</li>
+              <li>Shape the roadmap directly via in-app feedback &amp; beta check-ins</li>
+            </ul>
+            <a class="btn btn-primary" href="/beta/">Request Beta Access</a>
+          </article>
+
+          <article class="pricing-card">
+            <div class="card-top">
+              <h3 style="margin:0;">Managed Commercial</h3>
+              <span class="badge badge-planned">Planned (Pre-GA)</span>
+            </div>
+            <div class="price-figure">TBD</div>
+            <div class="price-sub">Pricing to be announced prior to GA</div>
+            <ul class="check-list" style="margin-bottom:24px;">
+              <li>Self-service account registration and billing portal</li>
+              <li>Managed hosting, backups, and predictable plan tiers</li>
+              <li>Export your full workspace data anytime — zero lock-in</li>
+              <li>No surprise charges: beta users opt in explicitly before any paid plan starts</li>
+            </ul>
+            <a class="btn btn-secondary" href="/beta/">Join Beta Waitlist</a>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section-alt">
+      <div class="container container-narrow">
+        <h2>Understanding Third-Party API Costs (BYO Keys)</h2>
+        <p class="lead" style="font-size:0.98rem;margin-bottom:20px;">
+          Because JSHQ connects directly to the AI and contact-lookup services you choose, you keep full
+          visibility and control over external usage costs:
+        </p>
+        <div class="table-scroll">
+          <table class="data-table">
+            <thead>
+              <tr><th>Service Type</th><th>Required?</th><th>Cost Control Built Into JSHQ</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>AI Providers</strong> (Anthropic, Gemini, OpenAI, Ollama)</td>
+                <td>One provider needed for AI scoring &amp; drafting</td>
+                <td>Split Fast vs. Strong tiers (e.g., low-cost or local model for bulk scoring, stronger model only for final resumes). Auto-score and auto-generate are opt-in with score thresholds.</td>
+              </tr>
+              <tr>
+                <td><strong>People Search</strong> (PDL, Hunter, Apollo)</td>
+                <td>Optional (off by default)</td>
+                <td>Per-account keys only; 30-day per-company cache; "stop at first match" mode; auto-research does not spend credits unless explicitly enabled.</td>
+              </tr>
+              <tr>
+                <td><strong>Job Board Search</strong> (JobSpy &amp; Company Sites)</td>
+                <td>Built-in</td>
+                <td>Runs directly from the workspace with configurable results-per-board and hours-old limits.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer" role="contentinfo">
+    <div class="container">
+      <div class="footer-grid">
+        <div>
+          <a class="brand-link" href="/">
+            <img class="brand-mark" src="/assets/favicon.svg" alt="" width="28" height="28">
+            <span>Job Search HQ</span>
+          </a>
+          <p class="lead" style="font-size:0.9rem;margin-top:12px;">
+            Intelligent, private job-search management. Discover roles across boards and company career sites,
+            score fit transparently, prepare Word documents, and stay in control before you apply.
+          </p>
+          <p style="font-size:0.8rem;color:var(--text-muted);margin-top:10px;">
+            Private Beta — commercial brand finalization in progress. Core software is MIT-licensed.
+          </p>
+        </div>
+
+        <div class="footer-col">
+          <h3>Product</h3>
+          <ul>
+            <li><a href="/">Overview</a></li>
+            <li><a href="/features/">Features &amp; Architecture</a></li>
+            <li><a href="/pricing/">Pricing &amp; Beta</a></li>
+            <li><a href="/faq/">Frequently Asked Questions</a></li>
+          </ul>
+        </div>
+
+        <div class="footer-col">
+          <h3>Workspace</h3>
+          <ul>
+            <li><a href="/auth/login">Sign in</a></li>
+            <li><a href="/beta/">Request Private Beta</a></li>
+            <li><a href="/beta/#self-host">Self-Host with Docker</a></li>
+            <li><a href="https://github.com/smaniktahla/jobsearchHQ" rel="noopener noreferrer">GitHub Repository</a></li>
+          </ul>
+        </div>
+
+        <div class="footer-col">
+          <h3>Legal &amp; Trust</h3>
+          <ul>
+            <li><a href="/privacy/">Privacy Policy</a></li>
+            <li><a href="/terms/">Terms of Service</a></li>
+            <li><a href="/beta/#feedback">Contact &amp; Feedback</a></li>
+            <li><a href="/sitemap.xml">Sitemap</a></li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="footer-bottom">
+        <span>&copy; 2026 Job Search HQ (JSHQ). Open-source core released under the MIT License.</span>
+        <span>Built for clarity — zero ads, zero recruiter resume-reselling, zero blind auto-applying.</span>
+      </div>
+    </div>
+  </footer>
+
+  <script src="/assets/site.js" defer></script>
+</body>
+</html>

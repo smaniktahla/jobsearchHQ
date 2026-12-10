@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Privacy Policy — Job Search HQ</title>
+  <meta name="description" content="Privacy Policy for Job Search HQ: self-hosted local storage, Hosted Private Beta data isolation, BYO AI provider transfers, optional Gmail/Network handling, and zero ad trackers.">
+  <link rel="canonical" href="https://jobsearchhq.example/privacy/">
+  <meta name="robots" content="index, follow">
+  <meta name="theme-color" content="#1d4ed8">
+  <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Job Search HQ">
+  <meta property="og:title" content="Privacy Policy — Job Search HQ">
+  <meta property="og:description" content="Privacy Policy for Job Search HQ: self-hosted local storage, Hosted Private Beta data isolation, BYO AI provider transfers, optional Gmail/Network handling, and zero ad trackers.">
+  <meta property="og:url" content="https://jobsearchhq.example/privacy/">
+  <meta property="og:image" content="https://jobsearchhq.example/assets/og-card.svg">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Privacy Policy — Job Search HQ">
+  <meta name="twitter:description" content="Privacy Policy for Job Search HQ: self-hosted local storage, Hosted Private Beta data isolation, BYO AI provider transfers, optional Gmail/Network handling, and zero ad trackers.">
+  <meta name="twitter:image" content="https://jobsearchhq.example/assets/og-card.svg">
+  <script>
+    (function(){
+      try {
+        var s = localStorage.getItem('jshq-theme') || 'system';
+        var t = (s === 'light' || s === 'dark') ? s : (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+        document.documentElement.setAttribute('data-theme', t);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/styles.css">
+  
+  <!-- Analytics disabled (privacy-first default; configure marketing/brand.config.json to enable) -->
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+
+  <header class="site-header" role="banner">
+    <div class="container header-inner">
+      <a class="brand-link" href="/">
+        <img class="brand-mark" src="/assets/favicon.svg" alt="" width="32" height="32">
+        <span>Job Search HQ</span>
+        <span class="brand-beta-pill">Private Beta</span>
+      </a>
+
+      <nav aria-label="Primary navigation">
+        <ul class="nav-links">
+          <li><a href="/">Overview</a></li>
+          <li><a href="/features/">Features</a></li>
+          <li><a href="/pricing/">Pricing &amp; Beta</a></li>
+          <li><a href="/faq/">FAQ</a></li>
+          <li><a href="/beta/">Beta Access</a></li>
+        </ul>
+      </nav>
+
+      <div class="header-actions">
+        <button type="button" id="theme-toggle" class="theme-btn" aria-label="Toggle color theme" aria-pressed="false">☾</button>
+        <a class="btn btn-ghost btn-sign-in" href="/auth/login">Sign in</a>
+        <a class="btn btn-primary" href="/beta/">Join Beta</a>
+        <button type="button" id="mobile-menu-btn" class="mobile-menu-btn" aria-label="Open menu" aria-expanded="false" aria-controls="mobile-nav">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <nav id="mobile-nav" class="mobile-nav" aria-label="Mobile navigation">
+      <ul>
+        <li><a href="/">Overview</a></li>
+        <li><a href="/features/">Features</a></li>
+        <li><a href="/pricing/">Pricing &amp; Beta</a></li>
+        <li><a href="/faq/">FAQ</a></li>
+        <li><a href="/beta/">Beta Access</a></li>
+      </ul>
+      <div class="mobile-nav-actions">
+        <a class="btn btn-secondary" href="/auth/login">Sign in to workspace</a>
+        <a class="btn btn-primary" href="/beta/">Request Beta Access</a>
+      </div>
+    </nav>
+  </header>
+
+  <main id="main-content" tabindex="-1">
+    <section class="page-banner">
+      <div class="container container-narrow">
+        <div class="eyebrow">Legal &amp; Privacy</div>
+        <h1>Privacy Policy</h1>
+        <p class="lead">Plain-English summary of how Job Search HQ handles your data across self-hosted and hosted beta deployments.</p>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="container container-narrow prose">
+        <div class="meta-note">
+          <strong>Effective Date:</strong> December 10, 2026 &nbsp;|&nbsp; <strong>Applies to:</strong> Job Search HQ (JSHQ) public marketing website and Hosted Private Beta workspace.
+        </div>
+
+        <h2>1. Two Deployment Models</h2>
+        <ul>
+          <li><strong>Self-Hosted Edition (MIT License):</strong> When you run JSHQ on your own machine or server, we do not receive, view, or collect your job listings, resumes, profile fields, API keys, or analytics. All workspace data remains in your own <code>./data</code> directory.</li>
+          <li><strong>Hosted Private Beta &amp; Public Marketing Site:</strong> This policy explains what is processed when you visit our public site, request beta access, or use an invite-only hosted workspace operated by us.</li>
+        </ul>
+
+        <h2>2. Data Stored in a Hosted Workspace</h2>
+        <p>When you accept an invite to a hosted beta workspace, your account stores only what you provide or import inside an isolated per-user storage directory:</p>
+        <ul>
+          <li><strong>Account credentials:</strong> Name, email address, and scrypt-hashed password (or OIDC subject claim if SSO is used), plus an HTTP-only HMAC-signed session cookie for authentication.</li>
+          <li><strong>Career &amp; job data:</strong> Profile details, compensation targets, uploaded resumes and templates, optional writing samples, saved jobs, fit scores, generated Word documents, notes, and follow-up dates.</li>
+          <li><strong>User-supplied integration keys:</strong> API keys you choose to enter in Settings (AI providers, optional People Data Labs / Hunter / Apollo, optional Gmail app password). Keys are scoped strictly to your own account.</li>
+        </ul>
+
+        <h2>3. Third-Party Providers You Choose to Connect</h2>
+        <p>JSHQ is bring-your-own-provider by design. Data leaves the workspace only when you trigger or enable a specific integration:</p>
+        <ul>
+          <li><strong>AI Providers (Anthropic, Google Gemini, OpenAI, or Ollama):</strong> When scoring jobs or drafting resumes, cover letters, or outreach notes, the relevant job description, profile details, and resume/writing-sample text are sent to the provider you configured. Review your chosen provider's privacy terms (for example, free-tier API plans may have different training policies than paid API tiers).</li>
+          <li><strong>Optional People Search (PDL, Hunter, Apollo):</strong> Only queried when you click <em>Research Company</em> (or explicitly opt into credit usage during auto-research), sending company/role search terms using your own key.</li>
+          <li><strong>Optional Gmail Integration:</strong> If enabled, IMAP reads are read-only (message flags are never altered) for LinkedIn Job Alerts intake and deterministic rejection matching on applied jobs.</li>
+          <li><strong>Optional Network Directory:</strong> Off by default. If enabled and you import a LinkedIn connections CSV, you can preview changes before saving, export your data, or permanently delete all imported contacts at any time.</li>
+        </ul>
+
+        <h2>4. In-App Feedback &amp; Screenshots</h2>
+        <p>If in-app feedback is enabled on a hosted workspace and you submit a help, bug, or idea ticket, JSHQ forwards your message, current page name, viewport/browser info, and recent non-sensitive error summaries (never passwords or resumes) to the support ticket backend. Screenshots are optional, include a built-in black-box redaction tool, require explicit consent, and are not stored inside JSHQ.</p>
+
+        <h2>5. Marketing Website Tracking &amp; Cookies</h2>
+        <p>This public marketing website does not run advertising trackers, cross-site retargeting pixels, or third-party ad networks. Theme preference (light/dark) is stored locally in your browser's <code>localStorage</code>. Privacy-first, cookieless analytics may be enabled via configuration without collecting personal identifiers.</p>
+
+        <h2>6. Data Retention, Export &amp; Deletion</h2>
+        <p>You can export your configuration and delete optional Network data directly from the application. Hosted Private Beta users can request a full export or deletion of their workspace data at any time by contacting <a href="mailto:privacy@jobsearchhq.example">privacy@jobsearchhq.example</a>.</p>
+
+        <h2>7. Contact</h2>
+        <p>Questions or privacy requests? Email <a href="mailto:privacy@jobsearchhq.example">privacy@jobsearchhq.example</a>.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer" role="contentinfo">
+    <div class="container">
+      <div class="footer-grid">
+        <div>
+          <a class="brand-link" href="/">
+            <img class="brand-mark" src="/assets/favicon.svg" alt="" width="28" height="28">
+            <span>Job Search HQ</span>
+          </a>
+          <p class="lead" style="font-size:0.9rem;margin-top:12px;">
+            Intelligent, private job-search management. Discover roles across boards and company career sites,
+            score fit transparently, prepare Word documents, and stay in control before you apply.
+          </p>
+          <p style="font-size:0.8rem;color:var(--text-muted);margin-top:10px;">
+            Private Beta — commercial brand finalization in progress. Core software is MIT-licensed.
+          </p>
+        </div>
+
+        <div class="footer-col">
+          <h3>Product</h3>
+          <ul>
+            <li><a href="/">Overview</a></li>
+            <li><a href="/features/">Features &amp; Architecture</a></li>
+            <li><a href="/pricing/">Pricing &amp; Beta</a></li>
+            <li><a href="/faq/">Frequently Asked Questions</a></li>
+          </ul>
+        </div>
+
+        <div class="footer-col">
+          <h3>Workspace</h3>
+          <ul>
+            <li><a href="/auth/login">Sign in</a></li>
+            <li><a href="/beta/">Request Private Beta</a></li>
+            <li><a href="/beta/#self-host">Self-Host with Docker</a></li>
+            <li><a href="https://github.com/smaniktahla/jobsearchHQ" rel="noopener noreferrer">GitHub Repository</a></li>
+          </ul>
+        </div>
+
+        <div class="footer-col">
+          <h3>Legal &amp; Trust</h3>
+          <ul>
+            <li><a href="/privacy/">Privacy Policy</a></li>
+            <li><a href="/terms/">Terms of Service</a></li>
+            <li><a href="/beta/#feedback">Contact &amp; Feedback</a></li>
+            <li><a href="/sitemap.xml">Sitemap</a></li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="footer-bottom">
+        <span>&copy; 2026 Job Search HQ (JSHQ). Open-source core released under the MIT License.</span>
+        <span>Built for clarity — zero ads, zero recruiter resume-reselling, zero blind auto-applying.</span>
+      </div>
+    </div>
+  </footer>
+
+  <script src="/assets/site.js" defer></script>
+</body>
+</html>
