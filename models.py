@@ -615,6 +615,12 @@ class AppConfig(BaseModel):
     scheduled_search_terms: list[str] = []
     scheduled_search_sites: list[str] = ["indeed", "linkedin", "google"]
     scheduled_company_sites: list[dict[str, str]] = []
+    # Configurable public ATS board tokens per platform: {"greenhouse": [...], "lever": [...], "ashby": [...]}
+    ats_boards: dict[str, list[str]] = Field(default_factory=dict)
+    # Optional credentials for authorized official job APIs (never required for public ATS/feeds)
+    serpapi_api_key: str = ""
+    usajobs_api_key: str = ""
+    usajobs_user_agent: str = ""
     scheduled_search_location: str = ""
     scheduled_search_results: int = 25
     scheduled_search_hours_old: int = 24

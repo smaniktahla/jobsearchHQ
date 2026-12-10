@@ -419,6 +419,13 @@ def admin_save_oidc(data: OidcConfig, user: User = Depends(get_current_user)):
 
 # ── Agent endpoints (API key auth — for job-agent automation) ─────────────────
 
+@app.get("/api/agent/ingestion/health")
+def agent_ingestion_health(admin_id: str = agent_scope("executor_read")):
+    """Read-only ingestion adapter health, freshness, and dedup telemetry for monitoring agents."""
+    import ingestion
+    return ingestion.build_health_report(admin_id)
+
+
 @app.get("/api/agent/ready-queue")
 def agent_ready_queue(admin_id: str = agent_scope("executor_read")):
     """
@@ -886,6 +893,25 @@ def search_cancel(body: dict | None = None, user: User = Depends(get_current_use
     import search_tasks
     ids = (body or {}).get("task_ids") or None
     return {"cancelled": search_tasks.cancel(user.id, ids)}
+
+
+@app.get("/api/ingestion/health")
+def ingestion_health(user: User = Depends(get_current_user)):
+    """Per-adapter health, failure classifications, job freshness, and dedup coverage."""
+    import ingestion
+    return ingestion.build_health_report(user.id)
+
+
+@app.get("/api/ingestion/adapters")
+def ingestion_adapters(user: User = Depends(get_current_user)):
+    """List available permitted ATS, public feed, authorized REST API, and board adapters."""
+    import ingestion
+    config = storage.load_config(user.id)
+    return {
+        "adapters": ingestion.list_adapters(config),
+        "default_ats_boards": ingestion.DEFAULT_ATS_BOARDS,
+        "failure_categories": [c.value for c in ingestion.FailureCategory],
+    }
 
 
 # ── Batch scoring (before /{job_id} routes) ───────────────────────────────────
@@ -2467,7 +2493,14 @@ def update_config(config: AppConfig, user: User = Depends(get_current_user)):
     config.certifications  = existing.certifications
     config.languages       = existing.languages
     # Older Settings clients omit these new fields. An explicit empty choice still clears them.
-    for field in ("scheduled_search_job_type", "scheduled_search_tracks"):
+    for field in (
+        "scheduled_search_job_type",
+        "scheduled_search_tracks",
+        "ats_boards",
+        "serpapi_api_key",
+        "usajobs_api_key",
+        "usajobs_user_agent",
+    ):
         if field not in config.model_fields_set:
             setattr(config, field, getattr(existing, field))
     _normalize_people_search(config)
@@ -2899,6 +2932,12 @@ def _intake_label(job) -> str:
     src = (job.source or "").lower()
     if src.startswith("jobspy_"):
         return f"Scraped ({src[len('jobspy_'):].title()})"
+    if src.startswith("ats_"):
+        return f"ATS API ({src[len('ats_'):].title()})"
+    if src.startswith("feed_"):
+        return f"Public Feed ({src[len('feed_'):].title()})"
+    if src.startswith("api_"):
+        return f"Official API ({src[len('api_'):].replace('_', ' ').title()})"
     if src == "linkedin_email_alert":
         return "LinkedIn email alert"
     return {
