@@ -41,6 +41,7 @@ from auth import (
     setup_token_required,
     set_session_cookie,
     _is_https,
+    _request_host,
 )
 import local_users
 import invites
@@ -62,6 +63,7 @@ import company_research
 import people_search
 import company_site_search
 import glassdoor_scraper
+import browser_connector
 import ai_router
 import lanes
 import writing_samples
@@ -2490,44 +2492,98 @@ class GlassdoorCookieRequest(BaseModel):
     cookie: str = ""
 
 
+class ConnectorGlassdoorSessionRequest(BaseModel):
+    cookies: list[dict] = []
+    cookie: str = ""
+
+
+def _resolve_connector_user(request: Request) -> str:
+    token = request.headers.get("x-connector-token", "")
+    user_id = browser_connector.find_user_by_connector_token(token)
+    if not user_id:
+        raise HTTPException(401, "Invalid or revoked connector token. Download a fresh connector from JSHQ Settings.")
+    return user_id
+
+
+def _save_parsed_glassdoor_cookie(user_id: str, raw_input: str) -> dict:
+    cookie_header, csrf_token = glassdoor_scraper.parse_session_input(raw_input)
+    if not cookie_header:
+        raise HTTPException(
+            400,
+            "No valid Glassdoor cookies found. Make sure you are signed into glassdoor.com and try again.",
+        )
+    stored = f"Cookie: {cookie_header}"
+    if csrf_token:
+        stored += f"\ngd-csrf-token: {csrf_token}"
+    config = storage.load_config(user_id)
+    config.glassdoor_cookie = stored
+    config.glassdoor_cookie_updated_at = datetime.now(timezone.utc).isoformat()
+    storage.save_config(user_id, config)
+    summary = glassdoor_scraper.cookie_summary(config.glassdoor_cookie)
+    summary["updated_at"] = config.glassdoor_cookie_updated_at
+    summary["connector_configured"] = bool(config.glassdoor_connector_token_hash)
+    return summary
+
+
 @app.get("/api/config/glassdoor-status")
 def get_glassdoor_status(user: User = Depends(get_current_user)):
     """Return safe metadata about this account's saved Glassdoor session (never raw cookie values)."""
     config = storage.load_config(user.id)
     summary = glassdoor_scraper.cookie_summary(config.glassdoor_cookie)
     summary["updated_at"] = config.glassdoor_cookie_updated_at
+    summary["connector_configured"] = bool(config.glassdoor_connector_token_hash)
     return summary
+
+
+@app.get("/api/config/glassdoor-connector.zip")
+def download_glassdoor_connector(request: Request, user: User = Depends(get_current_user)):
+    """Generate a pre-configured Chrome/Edge MV3 connector extension zip for this user."""
+    raw_token, token_hash = browser_connector.mint_token()
+    config = storage.load_config(user.id)
+    config.glassdoor_connector_token_hash = token_hash
+    storage.save_config(user.id, config)
+
+    scheme = "https" if (_is_https(request) or request.url.scheme == "https") else "http"
+    host = _request_host(request) or request.url.netloc
+    origin = browser_connector.normalize_server_origin(f"{scheme}://{host}")
+    zip_bytes = browser_connector.build_extension_zip(
+        server_origin=origin,
+        connector_token=raw_token,
+        account_label=user.email or user.name or "",
+    )
+    return Response(
+        content=zip_bytes,
+        media_type="application/zip",
+        headers={
+            "Content-Disposition": 'attachment; filename="jshq-connector.zip"',
+            "Cache-Control": "no-store",
+        },
+    )
 
 
 @app.post("/api/config/glassdoor-cookie")
 def save_glassdoor_cookie(req: GlassdoorCookieRequest, user: User = Depends(get_current_user)):
     """Parse and store a per-user Glassdoor session cookie (accepts Cookie header, Copy-as-cURL, or JSON)."""
-    cookie_header, csrf_token = glassdoor_scraper.parse_session_input(req.cookie)
-    if not cookie_header:
-        raise HTTPException(
-            400,
-            "No valid cookies found. Paste a Cookie header, Copy-as-cURL command from glassdoor.com, or bookmarklet output.",
-        )
-    stored = f"Cookie: {cookie_header}"
-    if csrf_token:
-        stored += f"\ngd-csrf-token: {csrf_token}"
-    config = storage.load_config(user.id)
-    config.glassdoor_cookie = stored
-    config.glassdoor_cookie_updated_at = datetime.now(timezone.utc).isoformat()
-    storage.save_config(user.id, config)
-    summary = glassdoor_scraper.cookie_summary(config.glassdoor_cookie)
-    summary["updated_at"] = config.glassdoor_cookie_updated_at
-    return summary
+    return _save_parsed_glassdoor_cookie(user.id, req.cookie)
 
 
 @app.delete("/api/config/glassdoor-cookie")
-def clear_glassdoor_cookie(user: User = Depends(get_current_user)):
-    """Remove this account's saved Glassdoor session cookie."""
+def clear_glassdoor_cookie(revoke_connector: bool = False, user: User = Depends(get_current_user)):
+    """Remove this account's saved Glassdoor session cookie (and optionally revoke the browser connector token)."""
     config = storage.load_config(user.id)
     config.glassdoor_cookie = ""
     config.glassdoor_cookie_updated_at = ""
+    if revoke_connector:
+        config.glassdoor_connector_token_hash = ""
     storage.save_config(user.id, config)
-    return {"configured": False, "cookie_count": 0, "cookie_names": [], "has_csrf_token": False, "updated_at": ""}
+    return {
+        "configured": False,
+        "cookie_count": 0,
+        "cookie_names": [],
+        "has_csrf_token": False,
+        "updated_at": "",
+        "connector_configured": bool(config.glassdoor_connector_token_hash),
+    }
 
 
 @app.post("/api/config/test-glassdoor")
@@ -2542,10 +2598,46 @@ def test_glassdoor_session(req: GlassdoorCookieRequest | None = None, user: User
         raise HTTPException(502, str(e))
 
 
+@app.get("/api/connector/status")
+def connector_status(request: Request):
+    """Scoped status check for the JSHQ Browser Connector extension."""
+    user_id = _resolve_connector_user(request)
+    config = storage.load_config(user_id)
+    summary = glassdoor_scraper.cookie_summary(config.glassdoor_cookie)
+    return {
+        "ok": True,
+        "configured": summary["configured"],
+        "cookie_count": summary["cookie_count"],
+        "updated_at": config.glassdoor_cookie_updated_at,
+    }
+
+
+@app.post("/api/connector/glassdoor-session")
+def connector_save_glassdoor_session(req: ConnectorGlassdoorSessionRequest, request: Request):
+    """Receive Glassdoor browser cookies from the JSHQ Browser Connector extension."""
+    user_id = _resolve_connector_user(request)
+    raw = json.dumps(req.cookies) if req.cookies else req.cookie
+    summary = _save_parsed_glassdoor_cookie(user_id, raw)
+    verified = False
+    test_message = ""
+    try:
+        test_res = glassdoor_scraper.test_session(storage.load_config(user_id).glassdoor_cookie)
+        verified = bool(test_res.get("success"))
+        test_message = "Glassdoor verified and ready in Job Search HQ."
+    except Exception as e:
+        test_message = f"Saved your session, but Glassdoor verification returned an error: {e}"
+    return {
+        **summary,
+        "verified": verified,
+        "test_message": test_message,
+    }
+
+
 @app.get("/api/config")
 def get_config(user: User = Depends(get_current_user)):
     d = storage.load_config(user.id).model_dump()
     d["glassdoor_cookie"] = ""  # managed via /api/config/glassdoor-*; never expose raw session cookies here
+    d["glassdoor_connector_token_hash"] = ""
     return d
 
 
@@ -2584,6 +2676,7 @@ def update_config(config: AppConfig, user: User = Depends(get_current_user)):
     config.languages       = existing.languages
     config.glassdoor_cookie = existing.glassdoor_cookie
     config.glassdoor_cookie_updated_at = existing.glassdoor_cookie_updated_at
+    config.glassdoor_connector_token_hash = existing.glassdoor_connector_token_hash
     # Older Settings clients omit these new fields. An explicit empty choice still clears them.
     for field in ("scheduled_search_job_type", "scheduled_search_tracks"):
         if field not in config.model_fields_set:
@@ -2596,6 +2689,7 @@ def update_config(config: AppConfig, user: User = Depends(get_current_user)):
         threading.Thread(target=auto_approve.run, args=(user.id, config), daemon=True).start()
     d = config.model_dump()
     d["glassdoor_cookie"] = ""
+    d["glassdoor_connector_token_hash"] = ""
     return d
 
 
