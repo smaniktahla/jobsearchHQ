@@ -1416,6 +1416,29 @@ def refresh_job_from_url(job_id: str, user: User = Depends(get_current_user)):
     return enrich_job(job)
 
 
+class PasteJDRequest(BaseModel):
+    raw_jd: str
+
+
+@app.post("/api/jobs/{job_id}/paste-jd")
+def paste_job_description(job_id: str, data: PasteJDRequest, user: User = Depends(get_current_user)):
+    """Replace a job's JD text with one pasted by hand, for when scraping/refresh
+    came back blank, boilerplate, or otherwise unusable."""
+    job = storage.load_job(user.id, job_id)
+    if not job:
+        raise HTTPException(404, "Job not found")
+    raw_jd = storage.sanitize_unicode(data.raw_jd).strip()
+    if not raw_jd:
+        raise HTTPException(400, "No job description text provided")
+
+    job.raw_jd = raw_jd
+    job.intake_source = IntakeSource.MANUAL_PASTE
+    _extract_intake_metadata(job, user.id, initialize_config=False)
+    job.updated_at = datetime.now(timezone.utc).isoformat()
+    storage.save_job(user.id, job)
+    return enrich_job(job)
+
+
 @app.post("/api/jobs/{job_id}/check-posting")
 def check_posting(job_id: str, user: User = Depends(get_current_user)):
     """Re-check whether this job's posting is still open."""
