@@ -364,7 +364,7 @@ def test_refresh_from_url_preserves_existing_jd_on_scrape_failure(monkeypatch, t
     monkeypatch.setattr(storage, "DATA_DIR", tmp_path)
     monkeypatch.setattr(auth, "is_setup_complete", lambda: True)
     monkeypatch.setattr(auth, "get_session_secret", lambda: "synthetic-session-secret")
-    monkeypatch.setattr(main, "process_intake", lambda source, raw: {
+    monkeypatch.setattr(main, "process_intake", lambda source, raw, user_id="": {
         "raw_jd": "(Failed to scrape URL: Indeed job listing was not found or has expired)",
         "title": "",
         "company": "",

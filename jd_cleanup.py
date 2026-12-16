@@ -44,13 +44,13 @@ def find_junk_jobs(user_id: str) -> list[Job]:
     return [j for j in jobs if j.url and is_junk_jd(j.raw_jd)]
 
 
-def rescrape_job(job: Job) -> bool:
+def rescrape_job(job: Job, user_id: str = "") -> bool:
     """
     Attempt to re-scrape a job's URL. Mutates job.raw_jd/title/pay_range in
     place and returns True if a real JD was recovered, False otherwise
     (caller should not save the job in that case).
     """
-    scraped = intake.process_intake("url_scrape", job.url)
+    scraped = intake.process_intake("url_scrape", job.url, user_id=user_id)
     new_raw = scraped.get("raw_jd", "")
     if len(new_raw) < MIN_GOOD_LENGTH or is_junk_jd(new_raw):
         return False
@@ -68,7 +68,7 @@ def cleanup_all(user_id: str) -> dict:
     result = {"total": len(candidates), "fixed": 0, "unresolved": 0, "errors": []}
     for job in candidates:
         try:
-            if rescrape_job(job):
+            if rescrape_job(job, user_id=user_id):
                 storage.save_job(user_id, job)
                 result["fixed"] += 1
                 logger.info(f"[jd_cleanup] fixed {job.id} ({job.company})")

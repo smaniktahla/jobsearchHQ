@@ -18,6 +18,7 @@ import httpx
 from bs4 import BeautifulSoup
 from pydantic import BaseModel
 
+import glassdoor_scraper
 import scoring
 import storage
 from models import IntakeSource, Job, JobStatus, MarketLane
@@ -345,8 +346,8 @@ def _fetch(client: httpx.Client, url: str) -> str:
     return resp.text
 
 
-def _fetch_best_job_page(url: str, fallback_company: str) -> CandidateJob:
-    job, _attempts = _fetch_best_job_page_with_diagnostics(url, fallback_company)
+def _fetch_best_job_page(url: str, fallback_company: str, glassdoor_cookie: str = "") -> CandidateJob:
+    job, _attempts = _fetch_best_job_page_with_diagnostics(url, fallback_company, glassdoor_cookie=glassdoor_cookie)
     return job
 
 
@@ -520,10 +521,43 @@ def _fetch_indeed_job_page(url: str, fallback_company: str) -> tuple[CandidateJo
     return job, attempt
 
 
-def _fetch_best_job_page_with_diagnostics(url: str, fallback_company: str) -> tuple[CandidateJob, list[FetchAttempt]]:
+def _fetch_best_job_page_with_diagnostics(
+    url: str,
+    fallback_company: str,
+    glassdoor_cookie: str = "",
+) -> tuple[CandidateJob, list[FetchAttempt]]:
     best: CandidateJob | None = None
     last_error: Exception | None = None
     attempts: list[FetchAttempt] = []
+
+    if glassdoor_scraper.extract_listing_id(url):
+        gd = glassdoor_scraper.fetch_job(url, fallback_company=fallback_company, cookie_input=glassdoor_cookie)
+        gd_attempt = FetchAttempt(
+            user_agent=gd.extraction_method,
+            status_code=gd.status_code,
+            html_length=gd.html_length,
+            has_unavailable=gd.missing or gd.expired,
+            title=gd.title,
+            raw_jd_length=len(gd.raw_jd),
+            error=gd.error or gd.auth_warning,
+        )
+        if gd.raw_jd and not gd.missing:
+            gd_attempt.accepted = _has_real_job_description(gd.raw_jd) or bool(gd.raw_jd)
+            attempts.append(gd_attempt)
+            return CandidateJob(
+                url=gd.url,
+                title=gd.title,
+                company=gd.company,
+                raw_jd=gd.raw_jd,
+                location=gd.location,
+                pay_range=gd.pay_range,
+                extraction_method=gd.extraction_method,
+            ), attempts
+        attempts.append(gd_attempt)
+        if gd.missing or gd.expired:
+            return CandidateJob(url=gd.url, company=fallback_company), attempts
+        if gd.error:
+            last_error = RuntimeError(gd.error)
 
     if _extract_indeed_job_key(url):
         indeed_job, indeed_attempt = _fetch_indeed_job_page(url, fallback_company)
