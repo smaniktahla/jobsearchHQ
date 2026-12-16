@@ -397,6 +397,7 @@ input,textarea,select{background:var(--surface2);border:1px solid var(--border);
           <button class="btn btn-primary" id="btn-score" onclick="scoreCurrentJob()">Score This Job</button>
           <button class="btn btn-ghost" id="btn-refresh-url" onclick="refreshCurrentJobFromUrl()">Refresh From URL</button>
           <button class="btn btn-ghost btn-sm" id="btn-debug-url" onclick="debugCurrentJobUrl()">Debug URL</button>
+          <button class="btn btn-ghost" id="btn-paste-jd" onclick="openPasteJD()">Paste JD</button>
           <button class="btn btn-success" id="btn-applied" onclick="markApplied()">✓ Mark Applied</button>
           <input type="date" id="applied-date" style="width:150px;font-size:12px" title="Applied date (defaults to today)">
           <button class="btn btn-ghost" id="btn-resume" onclick="generateTailoredResume()" disabled>Tailored Resume (.docx)</button>
@@ -1131,6 +1132,16 @@ input,textarea,select{background:var(--surface2);border:1px solid var(--border);
   <div id="confirm-result" style="display:none" class="mt-16"></div>
 </div>
 </div>
+<!-- Paste JD Modal -->
+<div id="paste-jd-modal" class="modal-overlay" onclick="if(event.target===this)this.classList.remove('show')">
+<div class="modal">
+  <h2>Paste Job Description</h2>
+  <p class="text-dim text-sm mb-16">Use this when the JD was scraped badly (boilerplate, blank, paywalled) — paste the real posting text here to replace it, then re-score.</p>
+  <div class="form-group"><label>Job description text</label><textarea id="paste-jd-text" rows="14" placeholder="Paste the full job description here..."></textarea></div>
+  <div class="flex gap-8"><button class="btn btn-primary" onclick="savePastedJD()">Save &amp; Re-Score</button><button class="btn btn-ghost" onclick="document.getElementById('paste-jd-modal').classList.remove('show')">Cancel</button></div>
+  <div id="paste-jd-loading" class="loading-msg" style="display:none"><span class="spinner"></span> Saving...</div>
+</div>
+</div>
 <div id="topbar"></div>
 <div id="busy-overlay" class="busy-overlay" role="status" aria-live="polite"><div class="busy-card"><div class="busy-ring"></div><div id="busy-msg">Working…</div><div id="busy-sub" class="busy-sub"></div></div></div>
 <div id="wiz" class="modal-overlay" style="z-index:200" role="dialog" aria-modal="true" aria-labelledby="wiz-title">
@@ -1700,6 +1711,23 @@ async function debugCurrentJobUrl(){
     alert(lines.join('\n'));
   }catch(e){alert('Debug failed: '+e.message)}
   finally{hideLoading()}
+}
+function openPasteJD(){
+  if(!currentJobId)return;
+  document.getElementById('paste-jd-text').value=currentJob?.raw_jd||'';
+  document.getElementById('paste-jd-modal').classList.add('show');
+}
+async function savePastedJD(){
+  if(!currentJobId)return;
+  const text=document.getElementById('paste-jd-text').value;
+  if(!text.trim())return alert('Paste the job description text first');
+  document.getElementById('paste-jd-loading').style.display='flex';
+  try{
+    await api('/api/jobs/'+currentJobId+'/paste-jd',{method:'POST',body:{raw_jd:text}});
+    document.getElementById('paste-jd-modal').classList.remove('show');
+    await scoreCurrentJob();
+  }catch(e){alert('Save failed: '+e.message)}
+  finally{document.getElementById('paste-jd-loading').style.display='none'}
 }
 async function setGut(v){if(!currentJobId)return;await api('/api/jobs/'+currentJobId,{method:'PATCH',body:{gut_interest:v}});await showDetail(currentJobId)}
 function renderResearch(research){
