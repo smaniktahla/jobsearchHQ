@@ -290,7 +290,103 @@ def test_glassdoor_cookie_endpoints_mask_and_preserve_on_config_put(monkeypatch,
 def test_settings_ui_contains_glassdoor_session_controls():
     html = (Path(__file__).resolve().parents[1] / "static" / "index.html").read_text()
     assert 'id="glassdoor-session-card"' in html
-    assert 'id="gd-bookmarklet"' in html
-    assert "saveGlassdoorCookie()" in html
+    assert "downloadGlassdoorConnector()" in html
+    assert "copyExtensionsUrl('chrome://extensions')" in html
     assert "testGlassdoorSession()" in html
-    assert "clearGlassdoorCookie()" in html
+    assert "clearGlassdoorCookie(true)" in html
+    assert "saveGlassdoorCookie()" in html
+
+
+def test_glassdoor_connector_zip_and_scoped_sync_flow(monkeypatch, tmp_path):
+    import io
+    import json
+    import zipfile
+
+    monkeypatch.setattr(storage, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(auth, "is_setup_complete", lambda: True)
+    monkeypatch.setattr(auth, "get_session_secret", lambda: "synthetic-session-secret")
+    monkeypatch.setattr(main.scheduler, "update_schedule", lambda *args: None)
+    monkeypatch.setattr(
+        glassdoor_scraper,
+        "test_session",
+        lambda cookie_input="": {"success": True, "authenticated": True, "message": "ok"},
+    )
+
+    response = Response()
+    auth.set_session_cookie(response, "conn-user", "user@example.test", "Test User")
+    client = TestClient(main.app)
+    client.cookies.set(
+        auth.COOKIE_NAME, SimpleCookie(response.headers["set-cookie"])[auth.COOKIE_NAME].value
+    )
+
+    # 1. Download pre-configured connector zip (respecting X-Forwarded-Proto/Host)
+    dl = client.get(
+        "/api/config/glassdoor-connector.zip",
+        headers={"x-forwarded-proto": "https", "x-forwarded-host": "jobs.example.test"},
+    )
+    assert dl.status_code == 200
+    assert dl.headers["content-type"] == "application/zip"
+
+    with zipfile.ZipFile(io.BytesIO(dl.content)) as zf:
+        names = set(zf.namelist())
+        assert {
+            "jshq-connector/manifest.json",
+            "jshq-connector/config.json",
+            "jshq-connector/popup.html",
+            "jshq-connector/popup.js",
+            "jshq-connector/icon.png",
+            "jshq-connector/README.txt",
+        }.issubset(names)
+        manifest = json.loads(zf.read("jshq-connector/manifest.json"))
+        cfg_json = json.loads(zf.read("jshq-connector/config.json"))
+
+    assert manifest["manifest_version"] == 3
+    assert "cookies" in manifest["permissions"]
+    assert "https://jobs.example.test/*" in manifest["host_permissions"]
+    assert "https://*.glassdoor.com/*" in manifest["host_permissions"]
+    assert cfg_json["server_url"] == "https://jobs.example.test"
+    token = cfg_json["token"]
+    assert len(token) >= 32
+
+    # Stored config holds only SHA-256 hash, never raw token, and GET /api/config masks it
+    stored_cfg = storage.load_config("conn-user")
+    assert stored_cfg.glassdoor_connector_token_hash and token not in stored_cfg.glassdoor_connector_token_hash
+    assert client.get("/api/config").json()["glassdoor_connector_token_hash"] == ""
+
+    # 2. Extension checks status using X-Connector-Token (no browser session cookie needed)
+    anon = TestClient(main.app)
+    assert anon.get("/api/connector/status", headers={"X-Connector-Token": "wrong-token"}).status_code == 401
+
+    st = anon.get("/api/connector/status", headers={"X-Connector-Token": token})
+    assert st.status_code == 200
+    assert st.json()["ok"] is True and st.json()["configured"] is False
+
+    # 3. Extension posts captured Glassdoor cookies behind the scenes
+    sync = anon.post(
+        "/api/connector/glassdoor-session",
+        headers={"X-Connector-Token": token},
+        json={"cookies": [
+            {"name": "gdId", "value": "synthetic-gd-id"},
+            {"name": "JSESSIONID", "value": "synthetic-http-only-session"},
+            {"name": "cass", "value": "synthetic-cass"},
+        ]},
+    )
+    assert sync.status_code == 200
+    body = sync.json()
+    assert body["configured"] is True
+    assert body["cookie_count"] == 3
+    assert body["verified"] is True
+    assert "synthetic-http-only-session" not in sync.text
+
+    # Stored on the user's account and preserved on PUT /api/config
+    assert "JSESSIONID=synthetic-http-only-session" in storage.load_config("conn-user").glassdoor_cookie
+    assert client.put("/api/config", json={"follow_up_days": 12}).status_code == 200
+    assert storage.load_config("conn-user").glassdoor_connector_token_hash == stored_cfg.glassdoor_connector_token_hash
+
+    # 4. Disconnecting with revoke_connector=true clears cookie and invalidates old extension token
+    disc = client.delete("/api/config/glassdoor-cookie?revoke_connector=true")
+    assert disc.status_code == 200
+    assert disc.json()["configured"] is False
+    assert disc.json()["connector_configured"] is False
+    assert anon.get("/api/connector/status", headers={"X-Connector-Token": token}).status_code == 401
+

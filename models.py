@@ -675,6 +675,7 @@ class AppConfig(BaseModel):
     # --- Board authentication sessions (per-user; never returned on GET /api/config) ---
     glassdoor_cookie: str = ""
     glassdoor_cookie_updated_at: str = ""
+    glassdoor_connector_token_hash: str = ""
     # --- AI Provider ---
     # fast_provider: scoring, metadata, research (cheap/free tasks)
     # strong_provider: resumes, cover letters, LinkedIn messages (quality tasks)
