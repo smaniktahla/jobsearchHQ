@@ -1140,19 +1140,19 @@ input,textarea,select{background:var(--surface2);border:1px solid var(--border);
     <div style="display:grid;gap:12px;margin-bottom:14px">
       <div style="padding:12px;border:1px solid var(--border);border-radius:8px">
         <div class="flex justify-between items-center" style="margin-bottom:8px;flex-wrap:wrap;gap:8px">
-          <label style="display:inline-flex;align-items:center;gap:8px;font-weight:600;font-size:13px"><input type="checkbox" id="sso-google-enabled" style="width:auto"> Google</label>
+          <label style="display:inline-flex;align-items:center;gap:8px;font-weight:600;font-size:13px"><input type="checkbox" id="sso-google-enabled" style="width:auto"> Google <span id="sso-google-state" style="font-weight:400;font-size:11px"></span></label>
           <span class="text-sm" style="color:var(--text-dim)">Callback: <code id="sso-google-cb"></code> <button type="button" class="btn btn-ghost btn-sm" style="padding:2px 6px;font-size:11px" onclick="copyTextEl('sso-google-cb')">Copy</button></span>
         </div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
           <div class="form-group"><label>Client ID</label><input type="text" id="sso-google-id" placeholder="xxxx.apps.googleusercontent.com"></div>
           <div class="form-group"><label>Client Secret</label><input type="password" id="sso-google-secret" placeholder="GOCSPX-..."></div>
         </div>
-        <div style="font-size:11px;color:var(--text-dim)">Create an OAuth 2.0 Web Client in Google Cloud Console → APIs &amp; Services → Credentials and add the Callback URL above as an Authorized redirect URI.</div>
+        <div style="font-size:11px;color:var(--text-dim);line-height:1.5">Open <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener noreferrer" style="color:var(--accent)">Google Cloud Console → Credentials ↗</a> → <strong>Create Credentials → OAuth client ID</strong> (Application type: <strong>Web application</strong>) and paste the Callback URL above into <strong>Authorized redirect URIs</strong>. If this is a new project, configure the <a href="https://console.cloud.google.com/apis/credentials/consent" target="_blank" rel="noopener noreferrer" style="color:var(--accent)">OAuth consent screen ↗</a> first (External, Testing or Published).</div>
       </div>
 
       <div style="padding:12px;border:1px solid var(--border);border-radius:8px">
         <div class="flex justify-between items-center" style="margin-bottom:8px;flex-wrap:wrap;gap:8px">
-          <label style="display:inline-flex;align-items:center;gap:8px;font-weight:600;font-size:13px"><input type="checkbox" id="sso-microsoft-enabled" style="width:auto"> Microsoft</label>
+          <label style="display:inline-flex;align-items:center;gap:8px;font-weight:600;font-size:13px"><input type="checkbox" id="sso-microsoft-enabled" style="width:auto"> Microsoft <span id="sso-microsoft-state" style="font-weight:400;font-size:11px"></span></label>
           <span class="text-sm" style="color:var(--text-dim)">Callback: <code id="sso-microsoft-cb"></code> <button type="button" class="btn btn-ghost btn-sm" style="padding:2px 6px;font-size:11px" onclick="copyTextEl('sso-microsoft-cb')">Copy</button></span>
         </div>
         <div style="display:grid;grid-template-columns:1fr 1fr 180px;gap:12px">
@@ -1160,19 +1160,19 @@ input,textarea,select{background:var(--surface2);border:1px solid var(--border);
           <div class="form-group"><label>Client Secret</label><input type="password" id="sso-microsoft-secret"></div>
           <div class="form-group"><label>Tenant</label><input type="text" id="sso-microsoft-tenant" value="common" placeholder="common"></div>
         </div>
-        <div style="font-size:11px;color:var(--text-dim)">Use <code>common</code> for both personal Microsoft and work/school accounts, or enter a specific Entra tenant ID.</div>
+        <div style="font-size:11px;color:var(--text-dim);line-height:1.5">Open <a href="https://portal.azure.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade" target="_blank" rel="noopener noreferrer" style="color:var(--accent)">Microsoft Entra / Azure App Registrations ↗</a> → <strong>New registration</strong> → Platform <strong>Web</strong> with the Callback URL above, then create a secret under <strong>Certificates &amp; secrets</strong> (copy the secret <em>Value</em>, not Secret ID). Use <code>common</code> for personal + work/school accounts, or enter a specific Entra tenant ID.</div>
       </div>
 
       <div style="padding:12px;border:1px solid var(--border);border-radius:8px">
         <div class="flex justify-between items-center" style="margin-bottom:8px;flex-wrap:wrap;gap:8px">
-          <label style="display:inline-flex;align-items:center;gap:8px;font-weight:600;font-size:13px"><input type="checkbox" id="sso-github-enabled" style="width:auto"> GitHub</label>
+          <label style="display:inline-flex;align-items:center;gap:8px;font-weight:600;font-size:13px"><input type="checkbox" id="sso-github-enabled" style="width:auto"> GitHub <span id="sso-github-state" style="font-weight:400;font-size:11px"></span></label>
           <span class="text-sm" style="color:var(--text-dim)">Callback: <code id="sso-github-cb"></code> <button type="button" class="btn btn-ghost btn-sm" style="padding:2px 6px;font-size:11px" onclick="copyTextEl('sso-github-cb')">Copy</button></span>
         </div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
           <div class="form-group"><label>Client ID</label><input type="text" id="sso-github-id"></div>
           <div class="form-group"><label>Client Secret</label><input type="password" id="sso-github-secret"></div>
         </div>
-        <div style="font-size:11px;color:var(--text-dim)">Create an OAuth App in GitHub → Settings → Developer settings → OAuth Apps with the Callback URL above.</div>
+        <div style="font-size:11px;color:var(--text-dim);line-height:1.5">Open <a href="https://github.com/settings/applications/new" target="_blank" rel="noopener noreferrer" style="color:var(--accent)">GitHub → Register a new OAuth application ↗</a>, paste your JSHQ URL as Homepage URL and the Callback URL above as <strong>Authorization callback URL</strong>, then click <strong>Generate a new client secret</strong>.</div>
       </div>
 
       <div style="padding:12px;border:1px solid var(--border);border-radius:8px">
@@ -2161,6 +2161,12 @@ async function loadOidc(){
     document.getElementById('sso-'+p+'-id').value=d.client_id||'';
     document.getElementById('sso-'+p+'-secret').value=d.client_secret||'';
     if(p==='microsoft')document.getElementById('sso-microsoft-tenant').value=d.tenant||'common';
+    const st=document.getElementById('sso-'+p+'-state');
+    if(st){
+      if(d.configured){st.textContent='· Active';st.style.color='var(--green)';}
+      else if(d.enabled){st.textContent='· Needs Client ID & Secret to appear on Sign in';st.style.color='var(--yellow)';}
+      else{st.textContent='';}
+    }
   });
   const o=c.oidc||{};
   document.getElementById('oidc-issuer').value=o.oidc_issuer||'';
