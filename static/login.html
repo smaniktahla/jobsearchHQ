@@ -28,8 +28,10 @@ input:focus{outline:none;border-color:var(--accent)}
 .msg.success{background:rgba(52,211,153,.1);border:1px solid rgba(52,211,153,.3);color:var(--green)}
 .msg.error{background:rgba(248,113,113,.1);border:1px solid rgba(248,113,113,.3);color:var(--red)}
 .divider{border:none;border-top:1px solid var(--border);margin:24px 0}
-.sso{display:block;text-align:center;text-decoration:none;background:transparent;border:1px solid var(--border);color:var(--text)}
+.sso{display:flex;align-items:center;justify-content:center;gap:10px;text-align:center;text-decoration:none;background:transparent;border:1px solid var(--border);color:var(--text)}
 .sso:hover{background:var(--surface2,#232736)}
+.sso svg{width:18px;height:18px;flex-shrink:0}
+.sso-list{display:flex;flex-direction:column;gap:8px}
 .hint a{color:var(--accent)}
 </style>
 </head>
@@ -43,12 +45,43 @@ input:focus{outline:none;border-color:var(--accent)}
     <div class="form-group"><label>Password</label><input type="password" id="password" autocomplete="current-password" required></div>
     <button type="submit" class="btn" id="submit-btn">Sign in</button>
   </form>
-  <div id="sso-block" style="display:none"><hr class="divider"><a class="btn sso" href="/auth/sso">Sign in with SSO</a></div>
+  <div id="sso-block" style="display:none"><hr class="divider"><div id="sso-buttons" class="sso-list"></div></div>
   <div id="msg" class="msg error"></div>
 </div>
 <script>
 const $ = id => document.getElementById(id);
-fetch('/api/auth/login-options').then(r => r.json()).then(o => { if (o.sso) $('sso-block').style.display = 'block'; }).catch(() => {});
+const SSO_ICONS = {
+  google: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.51h6.47a5.54 5.54 0 0 1-2.4 3.63v3h3.88c2.27-2.09 3.54-5.17 3.54-8.87z"/><path fill="#34A853" d="M12 24c3.24 0 5.95-1.07 7.94-2.91l-3.88-3c-1.07.72-2.45 1.15-4.06 1.15-3.12 0-5.77-2.11-6.72-4.96H1.29v3.11A12 12 0 0 0 12 24z"/><path fill="#FBBC05" d="M5.28 14.28A7.2 7.2 0 0 1 4.9 12c0-.79.14-1.56.38-2.28V6.61H1.29A12 12 0 0 0 0 12c0 1.94.46 3.77 1.29 5.39l3.99-3.11z"/><path fill="#EA4335" d="M12 4.76c1.76 0 3.34.61 4.58 1.8l3.43-3.43C17.95 1.19 15.24 0 12 0 7.31 0 3.25 2.69 1.29 6.61l3.99 3.11c.95-2.85 3.6-4.96 6.72-4.96z"/></svg>',
+  microsoft: '<svg viewBox="0 0 21 21" aria-hidden="true"><rect x="1" y="1" width="9" height="9" fill="#F25022"/><rect x="11" y="1" width="9" height="9" fill="#7FBA00"/><rect x="1" y="11" width="9" height="9" fill="#00A4EF"/><rect x="11" y="11" width="9" height="9" fill="#FFB900"/></svg>',
+  github: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 .5a12 12 0 0 0-3.79 23.39c.6.11.82-.26.82-.58v-2.02c-3.34.73-4.04-1.61-4.04-1.61-.55-1.39-1.34-1.76-1.34-1.76-1.09-.75.08-.73.08-.73 1.2.09 1.84 1.24 1.84 1.24 1.07 1.84 2.81 1.31 3.5 1 .11-.78.42-1.31.76-1.61-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.12-.3-.54-1.52.12-3.18 0 0 1.01-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.29-1.55 3.3-1.23 3.3-1.23.66 1.66.24 2.88.12 3.18.77.84 1.24 1.91 1.24 3.22 0 4.61-2.81 5.62-5.48 5.92.43.37.81 1.1.81 2.22v3.29c0 .32.22.7.83.58A12 12 0 0 0 12 .5z"/></svg>',
+};
+const SSO_ERRORS = {
+  invite_required: 'No Job Search HQ account was found for that email. Ask an administrator to send you an invite.',
+  email_unverified: 'Your sign-in provider did not return a verified email address.',
+  sso_cancelled: 'Sign-in was cancelled.',
+  sso_state: 'Sign-in session expired. Please try again.',
+  sso_failed: 'Single sign-on failed. Please try again or sign in with email and password.',
+};
+const errCode = new URLSearchParams(location.search).get('error');
+if (errCode && SSO_ERRORS[errCode]) {
+  $('msg').textContent = SSO_ERRORS[errCode];
+  $('msg').style.display = 'block';
+}
+fetch('/api/auth/login-options').then(r => r.json()).then(o => {
+  const list = Array.isArray(o.providers) && o.providers.length ? o.providers : (o.sso ? [{id: 'oidc', name: 'SSO', url: '/auth/sso'}] : []);
+  if (!list.length) return;
+  const wrap = $('sso-buttons');
+  list.forEach(p => {
+    const a = document.createElement('a');
+    a.className = 'btn sso';
+    a.href = p.url;
+    const label = p.id === 'oidc' ? ('Sign in with ' + p.name) : ('Continue with ' + p.name);
+    a.innerHTML = (SSO_ICONS[p.id] || '') + '<span></span>';
+    a.querySelector('span').textContent = label;
+    wrap.appendChild(a);
+  });
+  $('sso-block').style.display = 'block';
+}).catch(() => {});
 $('login-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   $('msg').style.display = 'none';

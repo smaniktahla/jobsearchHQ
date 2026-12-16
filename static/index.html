@@ -1128,14 +1128,67 @@ input,textarea,select{background:var(--surface2);border:1px solid var(--border);
   <!-- SSO (admin, optional) -->
   <div class="card mb-16" id="sso-card" style="display:none">
     <div class="card-header">Single Sign-On (optional)</div>
-    <p class="text-sm" style="color:var(--text-dim);margin:8px 0 12px">Add an OpenID Connect provider (Authentik, Keycloak, Auth0…) so people can also sign in with SSO. Local accounts keep working. Clear every field and save to turn SSO off.</p>
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
-      <div class="form-group"><label>Issuer URL</label><input type="url" id="oidc-issuer"></div>
-      <div class="form-group"><label>Redirect URI</label><input type="url" id="oidc-redirect"></div>
-      <div class="form-group"><label>Client ID</label><input type="text" id="oidc-client-id"></div>
-      <div class="form-group"><label>Client Secret</label><input type="password" id="oidc-secret"></div>
+    <p class="text-sm" style="color:var(--text-dim);margin:8px 0 12px">Let users sign in with Google, Microsoft, GitHub, or a custom OpenID Connect provider (Authentik, Keycloak, Auth0…). Existing accounts are automatically linked by verified email on first sign-in. Local accounts always keep working.</p>
+
+    <div style="padding:10px 12px;border-radius:8px;background:var(--surface2);border:1px solid var(--border);margin-bottom:14px">
+      <label style="display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:600">
+        <input type="checkbox" id="sso-open-signup" style="width:auto"> Allow open sign-up via Google / Microsoft / GitHub
+      </label>
+      <div style="font-size:12px;color:var(--text-dim);margin-top:4px">When off (recommended), only existing users and emails with a pending invite can sign in with social SSO. Turn on to let anyone create their own workspace.</div>
     </div>
-    <button class="btn btn-ghost btn-sm" onclick="saveOidc()">Save SSO Settings</button><span id="oidc-status" class="text-sm" style="margin-left:8px"></span>
+
+    <div style="display:grid;gap:12px;margin-bottom:14px">
+      <div style="padding:12px;border:1px solid var(--border);border-radius:8px">
+        <div class="flex justify-between items-center" style="margin-bottom:8px;flex-wrap:wrap;gap:8px">
+          <label style="display:inline-flex;align-items:center;gap:8px;font-weight:600;font-size:13px"><input type="checkbox" id="sso-google-enabled" style="width:auto"> Google</label>
+          <span class="text-sm" style="color:var(--text-dim)">Callback: <code id="sso-google-cb"></code> <button type="button" class="btn btn-ghost btn-sm" style="padding:2px 6px;font-size:11px" onclick="copyTextEl('sso-google-cb')">Copy</button></span>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+          <div class="form-group"><label>Client ID</label><input type="text" id="sso-google-id" placeholder="xxxx.apps.googleusercontent.com"></div>
+          <div class="form-group"><label>Client Secret</label><input type="password" id="sso-google-secret" placeholder="GOCSPX-..."></div>
+        </div>
+        <div style="font-size:11px;color:var(--text-dim)">Create an OAuth 2.0 Web Client in Google Cloud Console → APIs &amp; Services → Credentials and add the Callback URL above as an Authorized redirect URI.</div>
+      </div>
+
+      <div style="padding:12px;border:1px solid var(--border);border-radius:8px">
+        <div class="flex justify-between items-center" style="margin-bottom:8px;flex-wrap:wrap;gap:8px">
+          <label style="display:inline-flex;align-items:center;gap:8px;font-weight:600;font-size:13px"><input type="checkbox" id="sso-microsoft-enabled" style="width:auto"> Microsoft</label>
+          <span class="text-sm" style="color:var(--text-dim)">Callback: <code id="sso-microsoft-cb"></code> <button type="button" class="btn btn-ghost btn-sm" style="padding:2px 6px;font-size:11px" onclick="copyTextEl('sso-microsoft-cb')">Copy</button></span>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr 180px;gap:12px">
+          <div class="form-group"><label>Application (Client) ID</label><input type="text" id="sso-microsoft-id"></div>
+          <div class="form-group"><label>Client Secret</label><input type="password" id="sso-microsoft-secret"></div>
+          <div class="form-group"><label>Tenant</label><input type="text" id="sso-microsoft-tenant" value="common" placeholder="common"></div>
+        </div>
+        <div style="font-size:11px;color:var(--text-dim)">Use <code>common</code> for both personal Microsoft and work/school accounts, or enter a specific Entra tenant ID.</div>
+      </div>
+
+      <div style="padding:12px;border:1px solid var(--border);border-radius:8px">
+        <div class="flex justify-between items-center" style="margin-bottom:8px;flex-wrap:wrap;gap:8px">
+          <label style="display:inline-flex;align-items:center;gap:8px;font-weight:600;font-size:13px"><input type="checkbox" id="sso-github-enabled" style="width:auto"> GitHub</label>
+          <span class="text-sm" style="color:var(--text-dim)">Callback: <code id="sso-github-cb"></code> <button type="button" class="btn btn-ghost btn-sm" style="padding:2px 6px;font-size:11px" onclick="copyTextEl('sso-github-cb')">Copy</button></span>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+          <div class="form-group"><label>Client ID</label><input type="text" id="sso-github-id"></div>
+          <div class="form-group"><label>Client Secret</label><input type="password" id="sso-github-secret"></div>
+        </div>
+        <div style="font-size:11px;color:var(--text-dim)">Create an OAuth App in GitHub → Settings → Developer settings → OAuth Apps with the Callback URL above.</div>
+      </div>
+
+      <div style="padding:12px;border:1px solid var(--border);border-radius:8px">
+        <div style="font-weight:600;font-size:13px;margin-bottom:8px">Custom OIDC (Authentik, Keycloak, Auth0…)</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+          <div class="form-group"><label>Issuer URL</label><input type="url" id="oidc-issuer"></div>
+          <div class="form-group"><label>Redirect URI</label><input type="url" id="oidc-redirect"></div>
+          <div class="form-group"><label>Client ID</label><input type="text" id="oidc-client-id"></div>
+          <div class="form-group"><label>Client Secret</label><input type="password" id="oidc-secret"></div>
+          <div class="form-group"><label>Button Label <span style="color:var(--text-dim);font-weight:normal">(optional, e.g. Authentik)</span></label><input type="text" id="oidc-label" placeholder="SSO"></div>
+        </div>
+        <div style="font-size:11px;color:var(--text-dim)">Clear Issuer, Client ID, and Secret to turn Custom OIDC off.</div>
+      </div>
+    </div>
+
+    <button class="btn btn-primary btn-sm" onclick="saveOidc()">Save SSO Settings</button><span id="oidc-status" class="text-sm" style="margin-left:8px"></span>
   </div>
   </section>
     </div>
@@ -2089,18 +2142,59 @@ async function revokeInvite(token){
   if(!confirm('Revoke this invite? The link will stop working.'))return;
   try{await api('/api/admin/invites/'+token,{method:'DELETE'});loadInvites()}catch(e){setStatus('invites-status',e.message,false)}
 }
+function copyTextEl(id){
+  const text=document.getElementById(id)?.textContent||'';
+  if(!text)return;
+  if(navigator.clipboard&&navigator.clipboard.writeText){
+    navigator.clipboard.writeText(text).then(()=>toast('Copied '+text)).catch(()=>prompt('Copy:',text));
+  }else{prompt('Copy:',text);}
+}
 async function loadOidc(){
-  const c=await api('/api/admin/oidc').catch(()=>null);if(!c)return;
-  document.getElementById('oidc-issuer').value=c.oidc_issuer;document.getElementById('oidc-client-id').value=c.oidc_client_id;
-  document.getElementById('oidc-secret').value=c.oidc_client_secret;
-  document.getElementById('oidc-redirect').value=c.oidc_redirect_uri||(location.origin+'/auth/callback');
+  const origin=location.origin;
+  ['google','microsoft','github'].forEach(p=>{const el=document.getElementById('sso-'+p+'-cb');if(el)el.textContent=origin+'/auth/callback/'+p;});
+  const c=await api('/api/admin/sso').catch(()=>null);if(!c)return;
+  document.getElementById('sso-open-signup').checked=!!c.allow_open_signup;
+  const prov=c.providers||{};
+  ['google','microsoft','github'].forEach(p=>{
+    const d=prov[p]||{};
+    document.getElementById('sso-'+p+'-enabled').checked=!!d.enabled;
+    document.getElementById('sso-'+p+'-id').value=d.client_id||'';
+    document.getElementById('sso-'+p+'-secret').value=d.client_secret||'';
+    if(p==='microsoft')document.getElementById('sso-microsoft-tenant').value=d.tenant||'common';
+  });
+  const o=c.oidc||{};
+  document.getElementById('oidc-issuer').value=o.oidc_issuer||'';
+  document.getElementById('oidc-client-id').value=o.oidc_client_id||'';
+  document.getElementById('oidc-secret').value=o.oidc_client_secret||'';
+  document.getElementById('oidc-redirect').value=o.oidc_redirect_uri||(origin+'/auth/callback');
+  document.getElementById('oidc-label').value=o.oidc_label||'';
 }
 async function saveOidc(){
   const v=id=>document.getElementById(id).value.trim();
   const blank=!v('oidc-issuer')&&!v('oidc-client-id')&&!v('oidc-secret');
-  try{const r=await api('/api/admin/oidc',{method:'PUT',body:{oidc_issuer:v('oidc-issuer'),oidc_client_id:v('oidc-client-id'),oidc_client_secret:v('oidc-secret'),oidc_redirect_uri:blank?'':v('oidc-redirect')}});
-    setStatus('oidc-status',r.enabled?'SSO enabled':'SSO off',true);loadOidc()}
-  catch(e){setStatus('oidc-status',e.message,false)}
+  const providers={};
+  ['google','microsoft','github'].forEach(p=>{
+    providers[p]={
+      enabled:document.getElementById('sso-'+p+'-enabled').checked,
+      client_id:v('sso-'+p+'-id'),
+      client_secret:v('sso-'+p+'-secret'),
+      tenant:p==='microsoft'?(v('sso-microsoft-tenant')||'common'):'',
+    };
+  });
+  try{
+    const r=await api('/api/admin/sso',{method:'PUT',body:{
+      allow_open_signup:document.getElementById('sso-open-signup').checked,
+      providers,
+      oidc_issuer:v('oidc-issuer'),
+      oidc_client_id:v('oidc-client-id'),
+      oidc_client_secret:v('oidc-secret'),
+      oidc_redirect_uri:blank?'':v('oidc-redirect'),
+      oidc_label:v('oidc-label'),
+    }});
+    const active=(r.active_providers||[]);
+    setStatus('oidc-status',active.length?('Active: '+active.join(', ')):'All SSO providers off',true);
+    loadOidc();
+  }catch(e){setStatus('oidc-status',e.message,false)}
 }
 
 // Settings

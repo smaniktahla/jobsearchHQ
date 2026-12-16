@@ -98,7 +98,14 @@ def _save(users: dict) -> None:
 
 
 def _public(u: dict) -> dict:
-    return {k: u[k] for k in ("id", "email", "name", "created_at")}
+    return {
+        "id": u["id"],
+        "email": u["email"],
+        "name": u["name"],
+        "created_at": u["created_at"],
+        "has_password": bool(u.get("pw_hash")),
+        "sso_providers": sorted({link.split(":", 1)[0] for link in (u.get("sso_links") or []) if ":" in link}),
+    }
 
 
 def _norm_email(email: str) -> str:
@@ -131,6 +138,72 @@ def create_user(name: str, email: str, password: str) -> dict:
     return _public(user)
 
 
+def find_by_email(email: str) -> Optional[dict]:
+    norm = _norm_email(email)
+    if not norm:
+        return None
+    u = next((u for u in _load().values() if u["email"] == norm), None)
+    return _public(u) if u else None
+
+
+def find_by_sso(provider: str, subject: str) -> Optional[dict]:
+    link = f"{provider}:{subject}"
+    u = next((u for u in _load().values() if link in (u.get("sso_links") or [])), None)
+    return _public(u) if u else None
+
+
+def link_sso_identity(user_id: str, provider: str, subject: str, name: str = "") -> Optional[dict]:
+    link = f"{provider}:{subject}"
+    with _lock:
+        users = _load()
+        u = users.get(user_id)
+        if not u:
+            return None
+        links = list(u.get("sso_links") or [])
+        if link not in links:
+            links.append(link)
+            u["sso_links"] = links
+        if name and not u.get("name"):
+            u["name"] = name.strip()
+        _save(users)
+        return _public(u)
+
+
+def create_sso_user(name: str, email: str, provider: str, subject: str) -> dict:
+    """Create a passwordless account linked to an external SSO provider (Google/Microsoft/GitHub)."""
+    email = _norm_email(email)
+    name = (name or "").strip() or (email.split("@")[0] if "@" in email else "User")
+    if "@" not in email or "|" in email:
+        raise UserError("Enter a valid email address")
+    link = f"{provider}:{subject}"
+    with _lock:
+        users = _load()
+        existing = next((u for u in users.values() if u["email"] == email), None)
+        if existing:
+            links = list(existing.get("sso_links") or [])
+            if link not in links:
+                links.append(link)
+                existing["sso_links"] = links
+                _save(users)
+            return _public(existing)
+        user = {
+            "id": ID_PREFIX + secrets.token_hex(8),
+            "email": email,
+            "name": name,
+            "pw_hash": "",
+            "sso_links": [link],
+            "created_at": int(time.time()),
+        }
+        users[user["id"]] = user
+        _save(users)
+    return _public(user)
+
+
+def has_password(user_id: str) -> bool:
+    u = _load().get(user_id)
+    return bool(u and u.get("pw_hash"))
+
+
 def exists(user_id: str) -> bool:
     return user_id in _load()
 
@@ -161,7 +234,7 @@ def set_password(user_id: str, password: str) -> None:
 
 def check_password(user_id: str, password: str) -> bool:
     u = _load().get(user_id)
-    return bool(u and verify_password(password, u["pw_hash"]))
+    return bool(u and u.get("pw_hash") and verify_password(password, u["pw_hash"]))
 
 
 def throttled(key: str) -> bool:
@@ -181,7 +254,8 @@ def authenticate(email: str, password: str, client: str = "") -> Optional[dict]:
     if throttled(key):
         raise UserError("Too many failed attempts — wait a few minutes and try again")
     user = next((u for u in _load().values() if u["email"] == email), None)
-    ok = verify_password(password, user["pw_hash"] if user else _DUMMY_HASH)
+    pw_hash = (user.get("pw_hash") if user else "") or _DUMMY_HASH
+    ok = bool(user and user.get("pw_hash")) and verify_password(password, pw_hash)
     if user and ok:
         _failures.pop(key, None)
         return _public(user)

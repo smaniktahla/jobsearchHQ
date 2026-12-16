@@ -31,6 +31,7 @@ from typing import Literal, Optional
 import httpx
 from fastapi import Depends, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
+import invites
 import local_users
 from models import AgentEvent, AgentEventType, User
 
@@ -41,11 +42,26 @@ COOKIE_NAME = "jshq_session"
 COOKIE_MAX_AGE = 86400 * 30  # 30 days
 
 _discovery_cache: dict = {"data": None, "at": 0.0}
+_issuer_discovery_cache: dict[str, dict] = {}
 CACHE_TTL = 3600  # seconds
+
+SOCIAL_PROVIDERS = ("google", "microsoft", "github")
+PROVIDER_LABELS = {
+    "google": "Google",
+    "microsoft": "Microsoft",
+    "github": "GitHub",
+    "oidc": "SSO",
+}
+GOOGLE_ISSUER = "https://accounts.google.com"
+GITHUB_AUTH_URL = "https://github.com/login/oauth/authorize"
+GITHUB_TOKEN_URL = "https://github.com/login/oauth/access_token"
+GITHUB_USER_URL = "https://api.github.com/user"
+GITHUB_EMAILS_URL = "https://api.github.com/user/emails"
 
 # Server-side OAuth state store — avoids relying on oidc_state cookie surviving
 # reverse-proxy hops. Keyed by state value, value is expiry timestamp.
 _pending_states: dict = {}
+_state_meta: dict[str, dict] = {}
 _STATE_TTL = 600  # 10 minutes
 
 # In-memory ID token store for RP-initiated logout (id_token_hint).
@@ -66,14 +82,22 @@ def get_id_token(user_id: str) -> Optional[str]:
 _state_redirects: dict = {}
 
 
-def _store_state(state: str, redirect_uri: Optional[str] = None) -> None:
+def _store_state(
+    state: str,
+    redirect_uri: Optional[str] = None,
+    *,
+    provider: str = "oidc",
+    invite_token: str = "",
+) -> None:
     _pending_states[state] = time.time() + _STATE_TTL
     if redirect_uri:
         _state_redirects[state] = redirect_uri
+    _state_meta[state] = {"provider": provider, "invite_token": invite_token or ""}
     expired = [k for k, v in list(_pending_states.items()) if v < time.time()]
     for k in expired:
         del _pending_states[k]
         _state_redirects.pop(k, None)
+        _state_meta.pop(k, None)
 
 
 def _consume_state(state: str) -> bool:
@@ -81,6 +105,7 @@ def _consume_state(state: str) -> bool:
     expires = _pending_states.get(state)
     if not expires or time.time() > expires:
         _state_redirects.pop(state, None)
+        _state_meta.pop(state, None)
         return False
     del _pending_states[state]
     return True
@@ -161,6 +186,57 @@ def is_oidc_configured() -> bool:
         and cfg.get("oidc_client_secret")
         and cfg.get("oidc_redirect_uri")
     )
+
+
+def get_social_provider_config(provider: str, cfg: Optional[dict] = None) -> dict:
+    if provider not in SOCIAL_PROVIDERS:
+        return {}
+    all_cfg = cfg if cfg is not None else load_system_config()
+    raw = (all_cfg.get("sso_providers") or {}).get(provider)
+    return raw if isinstance(raw, dict) else {}
+
+
+def is_social_provider_configured(provider: str, cfg: Optional[dict] = None) -> bool:
+    pcfg = get_social_provider_config(provider, cfg)
+    return bool(pcfg.get("enabled") and pcfg.get("client_id") and pcfg.get("client_secret"))
+
+
+def configured_login_providers(cfg: Optional[dict] = None) -> list[dict]:
+    """Return all enabled SSO/social login buttons in display order."""
+    all_cfg = cfg if cfg is not None else load_system_config()
+    out: list[dict] = []
+    for pid in SOCIAL_PROVIDERS:
+        if is_social_provider_configured(pid, all_cfg):
+            out.append({"id": pid, "name": PROVIDER_LABELS[pid], "url": f"/auth/sso/{pid}"})
+    if (
+        all_cfg.get("oidc_issuer")
+        and all_cfg.get("oidc_client_id")
+        and all_cfg.get("oidc_client_secret")
+        and all_cfg.get("oidc_redirect_uri")
+    ):
+        label = (all_cfg.get("oidc_label") or "").strip() or "SSO"
+        out.append({"id": "oidc", "name": label, "url": "/auth/sso"})
+    return out
+
+
+def social_redirect_uri_for(request: Request, provider: str, cfg: dict) -> str:
+    """Callback URI for Google/Microsoft/GitHub. Uses explicit redirect_uri if set
+    (with oidc_extra_hosts support), otherwise derives from the request origin."""
+    pcfg = get_social_provider_config(provider, cfg)
+    configured = (pcfg.get("redirect_uri") or "").strip()
+    host = _request_host(request)
+    scheme = "https" if (_is_https(request) or getattr(getattr(request, "url", None), "scheme", "") == "https") else "http"
+    if not configured:
+        if not host:
+            host = getattr(getattr(request, "url", None), "netloc", "") or "localhost"
+        return f"{scheme}://{host}/auth/callback/{provider}"
+    if not host:
+        return configured
+    configured_host = urlsplit(configured).netloc.lower()
+    extras = {str(h).strip().lower() for h in (cfg.get("oidc_extra_hosts") or []) if str(h).strip()}
+    if host == configured_host or host not in extras:
+        return configured
+    return f"{scheme}://{host}/auth/callback/{provider}"
 
 
 def is_setup_complete() -> bool:
@@ -395,6 +471,24 @@ def invalidate_discovery_cache() -> None:
     """Call after saving new OIDC config so next request re-fetches."""
     _discovery_cache["data"] = None
     _discovery_cache["at"] = 0.0
+    _issuer_discovery_cache.clear()
+
+
+async def get_discovery_for_issuer(issuer: str) -> dict:
+    clean = issuer.strip().rstrip("/")
+    now = time.monotonic()
+    cached = _issuer_discovery_cache.get(clean)
+    if cached and now - cached["at"] < CACHE_TTL:
+        return cached["data"]
+    try:
+        async with httpx.AsyncClient() as client:
+            r = await client.get(f"{clean}/.well-known/openid-configuration", timeout=10)
+            r.raise_for_status()
+            data = r.json()
+            _issuer_discovery_cache[clean] = {"data": data, "at": now}
+            return data
+    except httpx.HTTPError as exc:
+        raise HTTPException(503, f"Identity provider unreachable — try again in a moment ({exc})") from exc
 
 
 def session_is_valid(session: dict) -> bool:
@@ -527,6 +621,14 @@ async def callback_handler(request: Request):
     if tokens.get("id_token"):
         store_id_token(user_id, tokens["id_token"])
 
+    # Record verified OIDC email -> user_id so future Google/Microsoft/GitHub logins
+    # can link directly to this existing workspace by email match.
+    if email and "@" in email:
+        with edit_system_config() as sys_cfg:
+            email_map = dict(sys_cfg.get("oidc_email_map") or {})
+            email_map[email.strip().lower()] = user_id
+            sys_cfg["oidc_email_map"] = email_map
+
     # ── Auto-designate admin: first user to log in becomes the admin ──────────
     if not get_admin_user_id():
         set_admin_user_id(user_id)
@@ -538,15 +640,299 @@ async def callback_handler(request: Request):
     return response
 
 
+def _find_legacy_oidc_workspace_by_email(email: str) -> Optional[str]:
+    """Match an existing non-local OIDC workspace (e.g. an Authentik admin created
+    before oidc_email_map existed) by its stored config.json author_email.
+    Local accounts (u_*) are never matched here — they are matched via users.json."""
+    norm = (email or "").strip().lower()
+    if not norm:
+        return None
+    users_dir = DATA_DIR / "users"
+    if not users_dir.exists():
+        return None
+    admin_id = get_admin_user_id()
+    candidate_ids: list[str] = []
+    if admin_id and not local_users.is_local_id(admin_id):
+        candidate_ids.append(admin_id)
+    for entry in sorted(users_dir.iterdir(), key=lambda p: p.name):
+        if entry.is_dir() and not local_users.is_local_id(entry.name) and entry.name not in candidate_ids:
+            candidate_ids.append(entry.name)
+    for uid in candidate_ids:
+        cfg_path = users_dir / uid / "config.json"
+        if not cfg_path.exists():
+            continue
+        try:
+            data = json.loads(cfg_path.read_text())
+        except Exception:
+            continue
+        for field in ("author_email", "follow_up_email", "smtp_user"):
+            val = str(data.get(field) or "").strip().lower()
+            if val == norm:
+                return uid
+    return None
+
+
+def _resolve_social_account(
+    provider: str,
+    subject: str,
+    email: str,
+    email_verified: bool,
+    name: str,
+    invite_token: str = "",
+) -> tuple[Optional[dict], str]:
+    """Resolve a social SSO login to an existing or newly created account.
+
+    Returns (account_dict, error_code). `account_dict` has id/email/name.
+    Links existing accounts by verified email match on first SSO login, consumes
+    matching pending invites, and enforces invite-only unless open signup is enabled.
+    """
+    norm_email = (email or "").strip().lower()
+    link_key = f"{provider}:{subject}"
+
+    # 1. Already linked local/SSO user in users.json
+    existing = local_users.find_by_sso(provider, subject)
+    if existing:
+        return existing, ""
+
+    # 2. Already linked non-local OIDC workspace (e.g. Authentik admin)
+    cfg = load_system_config()
+    linked_oidc_uid = (cfg.get("sso_identities") or {}).get(link_key)
+    if linked_oidc_uid:
+        return {"id": linked_oidc_uid, "email": norm_email, "name": name or norm_email}, ""
+
+    # All email-based linking and signup require a verified email from the provider
+    if not norm_email or "@" not in norm_email or not email_verified:
+        return None, "email_unverified"
+
+    # 3. Link to an existing local account by verified email match
+    by_email = local_users.find_by_email(norm_email)
+    if by_email:
+        linked = local_users.link_sso_identity(by_email["id"], provider, subject, name=name)
+        return (linked or by_email), ""
+
+    # 4. Link to an existing Custom OIDC (Authentik) workspace by verified email match
+    oidc_uid = (cfg.get("oidc_email_map") or {}).get(norm_email) or _find_legacy_oidc_workspace_by_email(norm_email)
+    if oidc_uid:
+        with edit_system_config() as sys_cfg:
+            identities = dict(sys_cfg.get("sso_identities") or {})
+            identities[link_key] = oidc_uid
+            sys_cfg["sso_identities"] = identities
+            email_map = dict(sys_cfg.get("oidc_email_map") or {})
+            email_map[norm_email] = oidc_uid
+            sys_cfg["oidc_email_map"] = email_map
+        return {"id": oidc_uid, "email": norm_email, "name": name or norm_email}, ""
+
+    # 5. Consume a matching pending admin invite (by token or verified email)
+    inv = invites.consume_invite_for_email(norm_email, token=invite_token)
+    if inv:
+        user = local_users.create_sso_user(name=name, email=norm_email, provider=provider, subject=subject)
+        return user, ""
+
+    # 6. Open sign-up (only when explicitly enabled by admin, or first-ever user if no admin exists)
+    if cfg.get("sso_allow_open_signup") or not get_admin_user_id():
+        user = local_users.create_sso_user(name=name, email=norm_email, provider=provider, subject=subject)
+        return user, ""
+
+    return None, "invite_required"
+
+
+async def social_login_handler(request: Request, provider: str):
+    """Start OAuth/OIDC sign-in for Google, Microsoft, or GitHub."""
+    if provider not in SOCIAL_PROVIDERS:
+        raise HTTPException(404, "Unknown SSO provider")
+    cfg = load_system_config()
+    if not is_social_provider_configured(provider, cfg):
+        raise HTTPException(404, f"{PROVIDER_LABELS[provider]} sign-in is not configured")
+
+    pcfg = get_social_provider_config(provider, cfg)
+    state = secrets.token_urlsafe(32)
+    redirect_uri = social_redirect_uri_for(request, provider, cfg)
+    invite_token = (request.query_params.get("invite") or "").strip() if hasattr(request, "query_params") else ""
+
+    if provider == "google":
+        discovery = await get_discovery_for_issuer(GOOGLE_ISSUER)
+        auth_endpoint = discovery["authorization_endpoint"]
+        scope = "openid+profile+email"
+        extra = "&prompt=select_account"
+    elif provider == "microsoft":
+        tenant = (pcfg.get("tenant") or "common").strip() or "common"
+        discovery = await get_discovery_for_issuer(f"https://login.microsoftonline.com/{quote(tenant, safe='')}/v2.0")
+        auth_endpoint = discovery["authorization_endpoint"]
+        scope = "openid+profile+email"
+        extra = "&prompt=select_account"
+    else:  # github
+        auth_endpoint = GITHUB_AUTH_URL
+        scope = "read:user+user:email"
+        extra = ""
+
+    params = (
+        f"?client_id={quote(pcfg['client_id'], safe='')}"
+        f"&redirect_uri={quote(redirect_uri, safe='')}"
+        f"&response_type=code"
+        f"&scope={scope}"
+        f"&state={state}"
+        f"{extra}"
+    )
+    _store_state(state, redirect_uri, provider=provider, invite_token=invite_token)
+    return RedirectResponse(auth_endpoint + params)
+
+
+async def _fetch_social_identity(provider: str, code: str, redirect_uri: str, pcfg: dict) -> dict:
+    """Exchange OAuth code for tokens and return {sub, email, email_verified, name}."""
+    async with httpx.AsyncClient() as client:
+        if provider == "github":
+            token_resp = await client.post(
+                GITHUB_TOKEN_URL,
+                data={
+                    "client_id": pcfg["client_id"],
+                    "client_secret": pcfg["client_secret"],
+                    "code": code,
+                    "redirect_uri": redirect_uri,
+                },
+                headers={"Accept": "application/json"},
+                timeout=15,
+            )
+            token_resp.raise_for_status()
+            tokens = token_resp.json()
+            access_token = tokens.get("access_token")
+            if not access_token:
+                raise ValueError(tokens.get("error_description") or "GitHub did not return an access token")
+            gh_headers = {
+                "Authorization": f"Bearer {access_token}",
+                "Accept": "application/vnd.github+json",
+                "User-Agent": "JobSearchHQ",
+            }
+            user_resp = await client.get(GITHUB_USER_URL, headers=gh_headers, timeout=10)
+            user_resp.raise_for_status()
+            profile = user_resp.json()
+
+            emails_resp = await client.get(GITHUB_EMAILS_URL, headers=gh_headers, timeout=10)
+            emails_resp.raise_for_status()
+            emails = emails_resp.json() if isinstance(emails_resp.json(), list) else []
+
+            primary_verified = next((e for e in emails if e.get("primary") and e.get("verified") and e.get("email")), None)
+            any_verified = next((e for e in emails if e.get("verified") and e.get("email")), None)
+            chosen = primary_verified or any_verified
+            return {
+                "sub": str(profile.get("id") or ""),
+                "email": (chosen["email"] if chosen else "").strip().lower(),
+                "email_verified": bool(chosen),
+                "name": (profile.get("name") or profile.get("login") or "").strip(),
+            }
+
+        # OIDC providers: Google and Microsoft
+        if provider == "google":
+            discovery = await get_discovery_for_issuer(GOOGLE_ISSUER)
+        else:
+            tenant = (pcfg.get("tenant") or "common").strip() or "common"
+            discovery = await get_discovery_for_issuer(f"https://login.microsoftonline.com/{quote(tenant, safe='')}/v2.0")
+
+        token_resp = await client.post(
+            discovery["token_endpoint"],
+            data={
+                "grant_type": "authorization_code",
+                "code": code,
+                "redirect_uri": redirect_uri,
+                "client_id": pcfg["client_id"],
+                "client_secret": pcfg["client_secret"],
+            },
+            headers={"Accept": "application/json"},
+            timeout=15,
+        )
+        token_resp.raise_for_status()
+        tokens = token_resp.json()
+        access_token = tokens.get("access_token")
+        if not access_token:
+            raise ValueError("Identity provider did not return an access token")
+
+        userinfo_resp = await client.get(
+            discovery["userinfo_endpoint"],
+            headers={"Authorization": f"Bearer {access_token}"},
+            timeout=10,
+        )
+        userinfo_resp.raise_for_status()
+        userinfo = userinfo_resp.json()
+
+        email = str(userinfo.get("email") or "").strip().lower()
+        if provider == "microsoft" and not email:
+            pref = str(userinfo.get("preferred_username") or userinfo.get("upn") or "").strip().lower()
+            if "@" in pref:
+                email = pref
+
+        if provider == "google":
+            email_verified = userinfo.get("email_verified") is True
+        else:
+            # Microsoft v2.0 /userinfo returns verified account email / UPN without an email_verified flag
+            ev = userinfo.get("email_verified")
+            email_verified = (ev is True) if ev is not None else bool(email and "@" in email)
+
+        return {
+            "sub": str(userinfo.get("sub") or ""),
+            "email": email,
+            "email_verified": email_verified,
+            "name": str(userinfo.get("name") or userinfo.get("preferred_username") or email).strip(),
+        }
+
+
+async def social_callback_handler(request: Request, provider: str):
+    """Complete OAuth/OIDC sign-in for Google, Microsoft, or GitHub."""
+    if provider not in SOCIAL_PROVIDERS:
+        raise HTTPException(404, "Unknown SSO provider")
+    if request.query_params.get("error"):
+        return RedirectResponse("/auth/login?error=sso_cancelled", status_code=302)
+
+    code = request.query_params.get("code")
+    state = request.query_params.get("state")
+    if not code:
+        return RedirectResponse("/auth/login?error=sso_failed", status_code=302)
+    meta = _state_meta.pop(state, None) if state else None
+    if not state or not _consume_state(state) or not meta or meta.get("provider") != provider:
+        return RedirectResponse("/auth/login?error=sso_state", status_code=302)
+
+    cfg = load_system_config()
+    if not is_social_provider_configured(provider, cfg):
+        return RedirectResponse("/auth/login?error=sso_failed", status_code=302)
+    pcfg = get_social_provider_config(provider, cfg)
+    redirect_uri = _state_redirects.pop(state, None) or social_redirect_uri_for(request, provider, cfg)
+
+    try:
+        identity = await _fetch_social_identity(provider, code, redirect_uri, pcfg)
+    except Exception as exc:
+        print(f"[SSO:{provider}] identity fetch failed: {exc}", flush=True)
+        return RedirectResponse("/auth/login?error=sso_failed", status_code=302)
+
+    if not identity.get("sub"):
+        return RedirectResponse("/auth/login?error=sso_failed", status_code=302)
+
+    account, err = _resolve_social_account(
+        provider=provider,
+        subject=identity["sub"],
+        email=identity.get("email", ""),
+        email_verified=bool(identity.get("email_verified")),
+        name=identity.get("name", ""),
+        invite_token=meta.get("invite_token", ""),
+    )
+    if err or not account:
+        return RedirectResponse(f"/auth/login?error={quote(err or 'sso_failed')}", status_code=302)
+
+    if not get_admin_user_id():
+        set_admin_user_id(account["id"])
+
+    secure = _is_https(request)
+    response = RedirectResponse("/", status_code=302)
+    set_session_cookie(response, account["id"], account["email"], account["name"], secure=secure)
+    return response
+
+
 async def logout_handler(request: Request):
     import logging as _logging
     _log = _logging.getLogger(__name__)
     redirect_target = "/auth/login"
     session = get_session_from_cookie(request)
-    is_oidc_session = bool(session) and not local_users.is_local_id(session["user_id"])
+    is_oidc_session = bool(session) and not local_users.is_local_id(session["user_id"]) and bool(get_id_token(session["user_id"]))
     try:
         if not (is_oidc_session and is_oidc_configured()):
-            raise LookupError("local session — nothing to end at the provider")
+            raise LookupError("local or social session — nothing to end at custom OIDC provider")
         discovery = await get_discovery()
         end_session = discovery.get("end_session_endpoint")
         if end_session:

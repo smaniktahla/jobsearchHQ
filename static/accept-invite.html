@@ -28,6 +28,10 @@ input:disabled{opacity:.6}
 .msg{margin-top:16px;padding:12px 16px;border-radius:6px;font-size:13px;display:none}
 .msg.success{background:rgba(52,211,153,.1);border:1px solid rgba(52,211,153,.3);color:var(--green)}
 .msg.error{background:rgba(248,113,113,.1);border:1px solid rgba(248,113,113,.3);color:var(--red)}
+.divider{border:none;border-top:1px solid var(--border);margin:20px 0}
+.sso{display:block;text-align:center;text-decoration:none;background:transparent;border:1px solid var(--border);color:var(--text)}
+.sso:hover{background:var(--surface2,#232736)}
+.sso-list{display:flex;flex-direction:column;gap:8px;margin-top:10px}
 </style>
 </head>
 <body>
@@ -42,6 +46,11 @@ input:disabled{opacity:.6}
     <div class="form-group"><label>Confirm password</label><input type="password" id="confirm" autocomplete="new-password" required></div>
     <button type="submit" class="btn" id="submit-btn">Create account</button>
   </form>
+  <div id="sso-invite-block" style="display:none">
+    <hr class="divider">
+    <div class="hint" style="margin-bottom:4px">Or skip setting a password and sign in with the same email:</div>
+    <div id="sso-invite-buttons" class="sso-list"></div>
+  </div>
   <div id="msg" class="msg error"></div>
 </div>
 <script>
@@ -54,7 +63,22 @@ if (!token) {
   fetch('/api/invites/' + encodeURIComponent(token)).then(async r => {
     if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || 'This invite is invalid or has expired');
     return r.json();
-  }).then(d => { $('email').value = d.email; }).catch(err => {
+  }).then(d => {
+    $('email').value = d.email;
+    fetch('/api/auth/login-options').then(r => r.json()).then(o => {
+      const social = (o.providers || []).filter(p => p.id !== 'oidc');
+      if (!social.length) return;
+      const wrap = $('sso-invite-buttons');
+      social.forEach(p => {
+        const a = document.createElement('a');
+        a.className = 'btn sso';
+        a.href = p.url + '?invite=' + encodeURIComponent(token);
+        a.textContent = 'Continue with ' + p.name;
+        wrap.appendChild(a);
+      });
+      $('sso-invite-block').style.display = 'block';
+    }).catch(() => {});
+  }).catch(err => {
     fail(err.message);
     $('accept-form').style.display = 'none';
   });

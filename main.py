@@ -25,12 +25,18 @@ from auth import (
     invalidate_discovery_cache,
     is_admin,
     is_oidc_configured,
+    configured_login_providers,
+    SOCIAL_PROVIDERS,
+    is_social_provider_configured,
+    get_social_provider_config,
     is_setup_complete,
     load_system_config,
     login_handler,
     local_login_handler,
     sso_login_handler,
     callback_handler,
+    social_login_handler,
+    social_callback_handler,
     logout_handler,
     edit_system_config,
     sign_digest_action,
@@ -152,9 +158,23 @@ async def route_sso(request: Request):
     return await sso_login_handler(request)
 
 
+@app.get("/auth/sso/{provider}")
+async def route_sso_provider(provider: str, request: Request):
+    if provider == "oidc":
+        return await sso_login_handler(request)
+    return await social_login_handler(request, provider)
+
+
 @app.get("/auth/callback")
 async def route_callback(request: Request):
     return await callback_handler(request)
+
+
+@app.get("/auth/callback/{provider}")
+async def route_callback_provider(provider: str, request: Request):
+    if provider == "oidc":
+        return await callback_handler(request)
+    return await social_callback_handler(request, provider)
 
 
 @app.get("/auth/logout")
@@ -199,7 +219,8 @@ async def setup_status():
 
 @app.get("/api/auth/login-options")
 async def login_options():
-    return {"sso": is_oidc_configured()}
+    providers = configured_login_providers()
+    return {"sso": bool(providers), "providers": providers}
 
 
 class AdminSetup(BaseModel):
@@ -377,8 +398,8 @@ async def serve_accept_invite(token: str = ""):
 
 @app.post("/api/auth/password")
 def change_own_password(data: PasswordChange, user: User = Depends(get_current_user)):
-    if not local_users.is_local_id(user.id):
-        raise HTTPException(400, "Your password is managed by your SSO provider")
+    if not local_users.is_local_id(user.id) or not local_users.has_password(user.id):
+        raise HTTPException(400, "Your sign-in is managed by your SSO provider")
     if not local_users.check_password(user.id, data.current_password):
         raise HTTPException(403, "Current password is incorrect")
     try:
@@ -386,6 +407,98 @@ def change_own_password(data: PasswordChange, user: User = Depends(get_current_u
     except local_users.UserError as exc:
         raise HTTPException(400, str(exc)) from exc
     return {"ok": True}
+
+
+class SocialProviderConfig(BaseModel):
+    enabled: bool = False
+    client_id: str = ""
+    client_secret: str = ""
+    redirect_uri: str = ""
+    tenant: str = ""
+
+
+class MultiSsoConfig(BaseModel):
+    allow_open_signup: bool = False
+    providers: dict[str, SocialProviderConfig] = {}
+    oidc_issuer: str = ""
+    oidc_client_id: str = ""
+    oidc_client_secret: str = ""
+    oidc_redirect_uri: str = ""
+    oidc_label: str = ""
+
+
+@app.get("/api/admin/sso")
+def admin_get_sso(user: User = Depends(get_current_user)):
+    require_admin(user)
+    cfg = load_system_config()
+    providers_out = {}
+    for pid in SOCIAL_PROVIDERS:
+        p = get_social_provider_config(pid, cfg)
+        providers_out[pid] = {
+            "enabled": bool(p.get("enabled")),
+            "client_id": p.get("client_id", ""),
+            "client_secret": "••••••••" if p.get("client_secret") else "",
+            "redirect_uri": p.get("redirect_uri", ""),
+            "tenant": p.get("tenant", "common") if pid == "microsoft" else "",
+            "configured": is_social_provider_configured(pid, cfg),
+        }
+    return {
+        "allow_open_signup": bool(cfg.get("sso_allow_open_signup", False)),
+        "providers": providers_out,
+        "oidc": {
+            "oidc_issuer": cfg.get("oidc_issuer", ""),
+            "oidc_client_id": cfg.get("oidc_client_id", ""),
+            "oidc_client_secret": "••••••••" if cfg.get("oidc_client_secret") else "",
+            "oidc_redirect_uri": cfg.get("oidc_redirect_uri", ""),
+            "oidc_label": cfg.get("oidc_label", ""),
+            "enabled": is_oidc_configured(),
+        },
+        "active_providers": [p["id"] for p in configured_login_providers(cfg)],
+    }
+
+
+@app.put("/api/admin/sso")
+def admin_save_sso(data: MultiSsoConfig, user: User = Depends(get_current_user)):
+    """Save multi-provider SSO settings (Google, Microsoft, GitHub, and Custom OIDC)."""
+    require_admin(user)
+    with edit_system_config() as cfg:
+        cfg["sso_allow_open_signup"] = bool(data.allow_open_signup)
+        stored_providers = dict(cfg.get("sso_providers") or {})
+        for pid in SOCIAL_PROVIDERS:
+            if pid not in data.providers:
+                continue
+            incoming = data.providers[pid]
+            prev = dict(stored_providers.get(pid) or {})
+            secret = prev.get("client_secret", "")
+            if incoming.client_secret and not incoming.client_secret.startswith("•"):
+                secret = incoming.client_secret.strip()
+            elif not incoming.client_secret and not incoming.client_id:
+                secret = ""
+            entry = {
+                "enabled": bool(incoming.enabled),
+                "client_id": incoming.client_id.strip(),
+                "client_secret": secret,
+                "redirect_uri": incoming.redirect_uri.strip(),
+            }
+            if pid == "microsoft":
+                entry["tenant"] = (incoming.tenant or "common").strip() or "common"
+            stored_providers[pid] = entry
+        cfg["sso_providers"] = stored_providers
+
+        # Custom OIDC (Authentik / Keycloak / Auth0)
+        if not any([data.oidc_issuer, data.oidc_client_id, data.oidc_client_secret]):
+            for k in ("oidc_issuer", "oidc_client_id", "oidc_client_secret", "oidc_redirect_uri", "oidc_label"):
+                cfg.pop(k, None)
+        else:
+            cfg["oidc_issuer"] = data.oidc_issuer.strip().rstrip("/")
+            cfg["oidc_client_id"] = data.oidc_client_id.strip()
+            cfg["oidc_redirect_uri"] = data.oidc_redirect_uri.strip()
+            cfg["oidc_label"] = data.oidc_label.strip()
+            if data.oidc_client_secret and not data.oidc_client_secret.startswith("•"):
+                cfg["oidc_client_secret"] = data.oidc_client_secret.strip()
+    invalidate_discovery_cache()
+    active = configured_login_providers()
+    return {"ok": True, "enabled": bool(active), "active_providers": [p["id"] for p in active]}
 
 
 @app.get("/api/admin/oidc")
