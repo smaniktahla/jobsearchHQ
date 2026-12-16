@@ -397,7 +397,6 @@ input,textarea,select{background:var(--surface2);border:1px solid var(--border);
           <button class="btn btn-primary" id="btn-score" onclick="scoreCurrentJob()">Score This Job</button>
           <button class="btn btn-ghost" id="btn-refresh-url" onclick="refreshCurrentJobFromUrl()">Refresh From URL</button>
           <button class="btn btn-ghost btn-sm" id="btn-debug-url" onclick="debugCurrentJobUrl()">Debug URL</button>
-          <button class="btn btn-ghost" id="btn-paste-jd" onclick="openPasteJD()">Paste JD</button>
           <button class="btn btn-success" id="btn-applied" onclick="markApplied()">✓ Mark Applied</button>
           <input type="date" id="applied-date" style="width:150px;font-size:12px" title="Applied date (defaults to today)">
           <button class="btn btn-ghost" id="btn-resume" onclick="generateTailoredResume()" disabled>Tailored Resume (.docx)</button>
@@ -406,6 +405,14 @@ input,textarea,select{background:var(--surface2);border:1px solid var(--border);
           <button class="btn btn-danger btn-sm" onclick="deleteCurrentJob()">Delete</button>
         </div>
         <div id="action-loading" class="loading-msg" style="display:none"><span class="spinner"></span> <span id="action-msg">Working...</span></div>
+      </div>
+      <!-- Job Description -->
+      <div class="card mb-16">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+          <div class="card-header" style="margin:0">Job Description</div>
+          <button class="btn btn-ghost btn-sm" id="btn-paste-jd" onclick="openPasteJD()">Paste JD</button>
+        </div>
+        <div id="detail-jd" style="font-size:12px;max-height:400px;overflow-y:auto;white-space:pre-wrap;color:var(--text-dim)"></div>
       </div>
       <!-- Tailored Resume -->
       <div id="tailored-resume-section" style="display:none">
@@ -448,8 +455,7 @@ input,textarea,select{background:var(--surface2);border:1px solid var(--border);
         <details id="score-history-box" style="margin-top:10px"><summary class="text-sm" style="cursor:pointer">Score history <span id="score-history-count" class="text-dim"></span></summary><div id="score-history" class="text-sm" style="margin-top:6px"></div></details>
       </div>
       <div class="card mb-16" id="gut-section" style="display:none"><div class="card-header">Gut Interest</div><div class="flex gap-8 mt-8"><button class="btn btn-ghost btn-sm" id="gut-0" onclick="setGut(0)">0 - Meh</button><button class="btn btn-primary btn-sm" id="gut-1" onclick="setGut(1)">1 - Interested</button></div></div>
-      <div class="card mb-16" id="flags-section" style="display:none"><div class="card-header">Flags &amp; Gaps</div><div id="flags-content"></div></div>
-      <div class="card"><div class="card-header">Job Description</div><div id="detail-jd" style="font-size:12px;max-height:400px;overflow-y:auto;white-space:pre-wrap;color:var(--text-dim)"></div></div>
+      <div class="card" id="flags-section" style="display:none"><div class="card-header">Flags &amp; Gaps</div><div id="flags-content"></div></div>
     </div>
   </div>
 </div>
