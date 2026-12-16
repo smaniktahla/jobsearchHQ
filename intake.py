@@ -53,7 +53,10 @@ class URLScrapeHandler(IntakeHandler):
                 url,
                 company_site_search._company_from_host(url),
             )
-            if parsed_job and parsed_job.raw_jd and company_site_search._has_real_job_description(parsed_job.raw_jd):
+            if parsed_job and parsed_job.raw_jd and (
+                company_site_search._has_real_job_description(parsed_job.raw_jd)
+                or parsed_job.extraction_method == "indeed_graphql"
+            ):
                 return {
                     "raw_jd": parsed_job.raw_jd,
                     "title": parsed_job.title,
@@ -62,6 +65,10 @@ class URLScrapeHandler(IntakeHandler):
                     "url": parsed_job.url or url,
                     "pay_range": parsed_job.pay_range,
                 }
+            if company_site_search._extract_indeed_job_key(url):
+                raise RuntimeError(
+                    "Indeed job listing was not found or has expired (or returned no job description)."
+                )
 
             resp = httpx.get(url, follow_redirects=True, timeout=15,
                              headers=company_site_search._headers())
