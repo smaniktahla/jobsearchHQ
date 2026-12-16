@@ -110,3 +110,28 @@ def revoke_invite(token: str) -> bool:
         del invites[token]
         _save(invites)
     return True
+
+
+def consume_invite_for_email(email: str, token: str = "") -> dict | None:
+    """If an unexpired invite matches `email` (and `token` if supplied), revoke and return it."""
+    norm = _norm_email(email)
+    if not norm:
+        return None
+    now = int(time.time())
+    with _lock:
+        invites = _load()
+        match_token = None
+        if token:
+            inv = invites.get(token)
+            if inv and inv["expires_at"] > now and inv["email"] == norm:
+                match_token = token
+        if not match_token:
+            for t, inv in invites.items():
+                if inv["expires_at"] > now and inv["email"] == norm:
+                    match_token = t
+                    break
+        if not match_token:
+            return None
+        inv = invites.pop(match_token)
+        _save(invites)
+        return _public(match_token, inv)
