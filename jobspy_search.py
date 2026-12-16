@@ -9,6 +9,8 @@ import math
 import threading
 import multiprocessing
 from datetime import datetime
+from urllib.parse import urlparse
+import pandas as pd
 from pydantic import BaseModel, PrivateAttr
 from jobspy import scrape_jobs
 
@@ -70,10 +72,10 @@ class JobSearchResult(BaseModel):
     cancelled: bool = False
 
 
-def find_existing(dedup_index: list[dict], title: str, company: str, url: str) -> dict | None:
-    """Check for duplicate by URL or title+company against the dedup index
+def find_existing(dedup_index: list[dict], title: str, company: str, url: str, ats_url: str = "") -> dict | None:
+    """Check for duplicate by URL, ATS URL, or title+company against the dedup index
     (covers both active and archived jobs, without loading either)."""
-    return storage.find_in_dedup_index(dedup_index, title, company, url)
+    return storage.find_in_dedup_index(dedup_index, title, company, url, ats_url=ats_url)
 
 
 MAX_SCRAPE_SECONDS = 600
@@ -158,15 +160,30 @@ def _board_issues(df) -> list[dict]:
     return out
 
 
-def _run_board_search(req: JobSearchRequest, user_id: str, cancel: threading.Event | None = None) -> JobSearchResult:
-    """The JobSpy board half of run_search (req.sites are boards only)."""
+def _cell_str(row, key: str, default: str = "") -> str:
+    val = row.get(key)
+    if val is None:
+        return default
+    if isinstance(val, float) and math.isnan(val):
+        return default
+    try:
+        if pd.isna(val):
+            return default
+    except (TypeError, ValueError):
+        pass
+    s = str(val).strip()
+    return default if s.lower() == "nan" else s
 
-    remote_only = req.work_modes == ["remote"] or (not req.work_modes and req.is_remote)
-    # Build scrape_jobs kwargs
+
+def _is_generic_remote_location(location: str) -> bool:
+    return location.strip().lower() in {"", "remote", "usa", "us", "united states"}
+
+
+def _build_scrape_kwargs(req: JobSearchRequest, sites: list[str], location: str, remote_only: bool) -> dict:
     kwargs = {
-        "site_name": req.sites,
+        "site_name": sites,
         "search_term": req.search_term,
-        "location": req.location,
+        "location": location,
         "results_wanted": req.results_wanted,
         "hours_old": req.hours_old,
         "is_remote": remote_only,
@@ -180,27 +197,58 @@ def _run_board_search(req: JobSearchRequest, user_id: str, cancel: threading.Eve
 
     # Keep the legacy query for unfiltered Google searches. For a typed search,
     # let JobSpy build the query: an explicit google_search_term overrides its type filter.
-    if "google" in req.sites and not req.job_type:
+    if "google" in sites and not req.job_type:
         remote_str = " remote" if remote_only else ""
-        kwargs["google_search_term"] = f"{req.search_term}{remote_str} jobs near {req.location}"
+        kwargs["google_search_term"] = f"{req.search_term}{remote_str} jobs near {location}"
 
     if req.job_type:
         kwargs["job_type"] = req.job_type
+    return kwargs
 
-    # Run the scrape
-    logger.info(f"JobSpy search: sites={req.sites}, term='{req.search_term}', location='{req.location}'")
-    try:
-        df = scrape_jobs(**kwargs) if cancel is None else _scrape_cancellable(kwargs, cancel)
-    except Exception as e:
-        logger.error(f"JobSpy scrape failed: {e}", exc_info=True)
-        return JobSearchResult(errors=[{"error": f"Scrape failed: {str(e)}"}])
-    if cancel is not None and cancel.is_set():
-        return JobSearchResult(cancelled=True)
 
-    issues = _board_issues(df)
-    if df is None or df.empty:
+def _run_board_search(req: JobSearchRequest, user_id: str, cancel: threading.Event | None = None) -> JobSearchResult:
+    """The JobSpy board half of run_search (req.sites are boards only)."""
+
+    remote_only = req.work_modes == ["remote"] or (not req.work_modes and req.is_remote)
+
+    # Work around Indeed GraphQL returning 0 rows when python-jobspy combines a city/state
+    # location radius with is_remote=True (Remote + MUST_NOT Hybrid). Searching Indeed with
+    # location="" returns remote listings across country_indeed instead of an empty set.
+    batches: list[tuple[list[str], str]] = []
+    if remote_only and "indeed" in req.sites and not _is_generic_remote_location(req.location):
+        batches.append((["indeed"], ""))
+        other_sites = [s for s in req.sites if s != "indeed"]
+        if other_sites:
+            batches.append((other_sites, req.location))
+    else:
+        batches.append((list(req.sites), req.location))
+
+    dfs: list[pd.DataFrame] = []
+    issues: list[dict] = []
+    for batch_sites, batch_location in batches:
+        if cancel is not None and cancel.is_set():
+            return JobSearchResult(cancelled=True)
+        kwargs = _build_scrape_kwargs(req, batch_sites, batch_location, remote_only)
+        logger.info(f"JobSpy search: sites={batch_sites}, term='{req.search_term}', location='{batch_location}'")
+        try:
+            batch_df = scrape_jobs(**kwargs) if cancel is None else _scrape_cancellable(kwargs, cancel)
+        except Exception as e:
+            logger.error(f"JobSpy scrape failed: {e}", exc_info=True)
+            if len(batches) == 1:
+                return JobSearchResult(errors=[{"error": f"Scrape failed: {str(e)}"}])
+            issues.append({"error": f"{','.join(batch_sites)}: Scrape failed: {str(e)}"})
+            continue
+        if cancel is not None and cancel.is_set():
+            return JobSearchResult(cancelled=True)
+        issues.extend(_board_issues(batch_df))
+        if batch_df is not None and not batch_df.empty:
+            dfs.append(batch_df)
+
+    if not dfs:
         logger.info("JobSpy returned 0 results")
         return JobSearchResult(total_scraped=0, errors=issues)
+
+    df = dfs[0] if len(dfs) == 1 else pd.concat(dfs, ignore_index=True)
 
     # Log per-site breakdown
     if "site" in df.columns:
@@ -216,11 +264,21 @@ def _run_board_search(req: JobSearchRequest, user_id: str, cancel: threading.Eve
             result.cancelled = True
             break
         try:
-            title = str(row.get("title", "")).strip()
-            company = str(row.get("company", "")).strip()
-            job_url = str(row.get("job_url", "")).strip()
-            description = str(row.get("description", "")).strip()
-            site = str(row.get("site", "")).strip()
+            title = _cell_str(row, "title")
+            company = _cell_str(row, "company")
+            job_url = _cell_str(row, "job_url")
+            job_url_direct = _cell_str(row, "job_url_direct")
+            description = _cell_str(row, "description")
+            site = _cell_str(row, "site")
+
+            ats_url = ""
+            if job_url_direct:
+                parsed_direct = urlparse(job_url_direct)
+                direct_host = (parsed_direct.hostname or "").lower()
+                if parsed_direct.scheme in ("http", "https") and direct_host and not (
+                    direct_host == "indeed.com" or direct_host.endswith(".indeed.com")
+                ):
+                    ats_url = job_url_direct
 
             if not title:
                 continue
@@ -240,7 +298,7 @@ def _run_board_search(req: JobSearchRequest, user_id: str, cancel: threading.Eve
 
             # Skip duplicates
             if req.skip_existing:
-                existing = find_existing(dedup_index, title, company, job_url)
+                existing = find_existing(dedup_index, title, company, job_url, ats_url=ats_url) if ats_url else find_existing(dedup_index, title, company, job_url)
                 if existing:
                     result.skipped.append({
                         "id": existing["id"],
@@ -250,28 +308,28 @@ def _run_board_search(req: JobSearchRequest, user_id: str, cancel: threading.Eve
                     })
                     continue
 
+            # Build location string (python-jobspy >=1.5 uses a single 'location' column)
+            city = _cell_str(row, "city")
+            state = _cell_str(row, "state")
+            location_str = ", ".join(filter(None, [city, state])) or _cell_str(row, "location")
+
             # Work-arrangement filter (remote-only is already enforced by the boards)
             if req.work_modes and not remote_only:
-                _c = str(row.get("city", "") or ""); _st = str(row.get("state", "") or "")
-                mode = detect_work_mode(title, f"{_c} {_st}", description, bool(row.get("is_remote", False)))
+                mode = detect_work_mode(title, location_str, description, bool(row.get("is_remote", False)))
                 if mode not in req.work_modes:
                     result.skipped.append({"id": "", "title": title, "company": company, "reason": f"work mode: {mode}"})
                     continue
 
-            # Build location string
-            city = str(row.get("city", "")).strip() if row.get("city") else ""
-            state = str(row.get("state", "")).strip() if row.get("state") else ""
-            location_str = ", ".join(filter(None, [city, state]))
             is_remote = bool(row.get("is_remote", False))
-            if is_remote:
+            if is_remote and "remote" not in location_str.lower():
                 location_str = f"{location_str} (Remote)" if location_str else "Remote"
 
             # Build pay range string
             pay_range = ""
             min_amt = row.get("min_amount")
             max_amt = row.get("max_amount")
-            interval = str(row.get("interval", "")).strip() if row.get("interval") else ""
-            currency = str(row.get("currency", "USD")).strip() if row.get("currency") else "USD"
+            interval = _cell_str(row, "interval")
+            currency = _cell_str(row, "currency", "USD")
             if min_amt and max_amt:
                 try:
                     min_val = float(min_amt)
@@ -298,13 +356,13 @@ def _run_board_search(req: JobSearchRequest, user_id: str, cancel: threading.Eve
             raw_jd = "\n".join(p for p in jd_parts if p).strip()
 
             # Determine job type
-            job_type_raw = str(row.get("job_type", "")).strip().lower() if row.get("job_type") else ""
+            job_type_raw = _cell_str(row, "job_type").lower()
 
             # Build notes
             date_posted = ""
             if row.get("date_posted"):
                 try:
-                    date_posted = str(row["date_posted"])[:10]
+                    date_posted = _cell_str(row, "date_posted")[:10]
                 except Exception:
                     pass
 
@@ -321,6 +379,7 @@ def _run_board_search(req: JobSearchRequest, user_id: str, cancel: threading.Eve
                 title=title,
                 company=company,
                 url=job_url,
+                ats_url=ats_url,
                 source=f"jobspy_{site}",
                 intake_source=IntakeSource.API,
                 search_pipeline_id=req._pipeline_id,

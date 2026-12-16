@@ -60,10 +60,98 @@ REAL_JD_MARKERS = (
     "responsibilities",
     "basic qualifications",
     "preferred qualifications",
+    "qualifications",
+    "requirements",
     "salary compensation",
     "work location type",
     "clearance",
     "employment type",
+)
+
+INDEED_API_URL = "https://apis.indeed.com/graphql"
+INDEED_JOB_KEY_RE = re.compile(r"^[a-zA-Z0-9_-]{6,64}$")
+INDEED_JOB_DATA_QUERY = """
+    query GetJobData {
+        jobData(input: { jobKeys: [%s] }) {
+            results {
+                job {
+                    key
+                    title
+                    sourceEmployerName
+                    dateOnIndeed
+                    description {
+                        html
+                    }
+                    location {
+                        countryCode
+                        admin1Code
+                        city
+                    }
+                    compensation {
+                        estimated {
+                            currencyCode
+                            baseSalary {
+                                unitOfWork
+                                range {
+                                    ... on Range { min max }
+                                    ... on AtLeast { min }
+                                    ... on AtMost { max }
+                                    ... on Exactly { value }
+                                }
+                            }
+                        }
+                        baseSalary {
+                            unitOfWork
+                            range {
+                                ... on Range { min max }
+                                ... on AtLeast { min }
+                                ... on AtMost { max }
+                                ... on Exactly { value }
+                            }
+                        }
+                        currencyCode
+                    }
+                    attributes {
+                        key
+                    }
+                    employer {
+                        name
+                    }
+                    recruit {
+                        viewJobUrl
+                    }
+                }
+            }
+        }
+    }
+"""
+
+STRUCTURED_JD_SECTIONS: tuple[tuple[str | None, tuple[str, ...]], ...] = (
+    (None, (
+        "description", "jobDescription", "job_description",
+        "externalDescription", "fullDescription",
+    )),
+    ("Role Summary", (
+        "businessSummary", "roleSummary", "jobSummary",
+        "summary", "aboutTheRole", "aboutRole",
+    )),
+    ("Responsibilities", (
+        "responsibilities", "jobResponsibilities", "duties", "whatYouWillDo",
+    )),
+    ("Qualifications", (
+        "qualifications", "basicQualifications", "requiredQualifications",
+        "minimumQualifications", "requirements", "jobRequirements", "skills",
+    )),
+    ("Preferred Qualifications", (
+        "preferredQualifications", "desiredQualifications", "niceToHave",
+    )),
+    ("Compensation", (
+        "compensation", "salaryDescription", "compensationDescription",
+        "payTransparency", "benefits",
+    )),
+    ("Additional Information", (
+        "compliance", "additionalInformation", "additionalInfo",
+    )),
 )
 
 
@@ -262,10 +350,193 @@ def _fetch_best_job_page(url: str, fallback_company: str) -> CandidateJob:
     return job
 
 
+def _extract_indeed_job_key(url: str) -> str:
+    """Return the Indeed job key (jk/vjk) if url is an Indeed job URL, else ''."""
+    parsed = urlparse(url.strip())
+    host = (parsed.hostname or "").lower()
+    if host != "indeed.com" and not host.endswith(".indeed.com"):
+        return ""
+    qs = parse_qs(parsed.query)
+    for param in ("jk", "vjk"):
+        vals = qs.get(param) or []
+        for val in vals:
+            candidate = val.strip()
+            if INDEED_JOB_KEY_RE.match(candidate):
+                return candidate
+    return ""
+
+
+def _indeed_country_locale(url: str) -> tuple[str, str]:
+    """Map an Indeed host subdomain (e.g. www, uk, ca, de) to (country_code, locale)."""
+    from jobspy.indeed.constant import country_codes, languages, subdomains
+
+    host = (urlparse(url.strip()).hostname or "").lower()
+    sub = host[:-len(".indeed.com")] if host.endswith(".indeed.com") else ""
+    if sub in ("", "www", "m", "us"):
+        return "US", "en-US"
+
+    code = ""
+    for country, sd in subdomains.items():
+        if sd == sub:
+            code = country_codes.get(country, "")
+            break
+    if not code:
+        upper = sub.upper()
+        if upper in country_codes.values():
+            code = upper
+    if not code:
+        return "US", "en-US"
+    lang = languages.get(code, "en")
+    return code, f"{lang}-{code}"
+
+
+def _indeed_canonical_url(url: str, jk: str) -> str:
+    parsed = urlparse(url.strip())
+    host = (parsed.hostname or "www.indeed.com").lower()
+    if host in ("indeed.com", "m.indeed.com"):
+        host = "www.indeed.com"
+    return f"https://{host}/viewjob?jk={jk}"
+
+
+def _format_indeed_compensation(comp: dict | None) -> str:
+    if not isinstance(comp, dict):
+        return ""
+    base = comp.get("baseSalary")
+    currency = comp.get("currencyCode")
+    if not isinstance(base, dict):
+        est = comp.get("estimated")
+        if isinstance(est, dict):
+            base = est.get("baseSalary")
+            currency = currency or est.get("currencyCode")
+    if not isinstance(base, dict):
+        return ""
+    rng = base.get("range")
+    if not isinstance(rng, dict):
+        return ""
+
+    unit_map = {
+        "YEAR": "/year",
+        "HOUR": "/hour",
+        "MONTH": "/month",
+        "WEEK": "/week",
+        "DAY": "/day",
+    }
+    suffix = unit_map.get(str(base.get("unitOfWork") or "").upper(), "")
+    curr = str(currency or "USD").upper()
+    prefix = "$" if curr == "USD" else f"{curr} "
+
+    def _fmt(val) -> str:
+        num = float(val)
+        return f"{prefix}{num:,.0f}" if num >= 1000 or num.is_integer() else f"{prefix}{num:,.2f}"
+
+    try:
+        min_v = rng.get("min")
+        max_v = rng.get("max")
+        exact_v = rng.get("value")
+        if min_v is not None and max_v is not None:
+            return f"{_fmt(min_v)} - {_fmt(max_v)}{suffix}"
+        if exact_v is not None:
+            return f"{_fmt(exact_v)}{suffix}"
+        if min_v is not None:
+            return f"From {_fmt(min_v)}{suffix}"
+        if max_v is not None:
+            return f"Up to {_fmt(max_v)}{suffix}"
+    except (ValueError, TypeError):
+        return ""
+    return ""
+
+
+def _fetch_indeed_job_page(url: str, fallback_company: str) -> tuple[CandidateJob | None, FetchAttempt]:
+    """Fetch a single Indeed job via Indeed's GraphQL API (direct HTML GETs return 403)."""
+    from jobspy.indeed.constant import headers as indeed_headers, remote_key
+
+    jk = _extract_indeed_job_key(url)
+    attempt = FetchAttempt(user_agent="indeed_graphql")
+    if not jk:
+        attempt.error = "No Indeed job key (jk/vjk) found in URL"
+        return None, attempt
+
+    country_code, locale = _indeed_country_locale(url)
+    req_headers = dict(indeed_headers)
+    req_headers["indeed-co"] = country_code
+    req_headers["indeed-locale"] = locale
+
+    query = INDEED_JOB_DATA_QUERY % json.dumps(jk)
+    try:
+        with httpx.Client(follow_redirects=True, timeout=20, headers=req_headers) as client:
+            resp = client.post(INDEED_API_URL, json={"query": query})
+            attempt.status_code = resp.status_code
+            resp.raise_for_status()
+            payload = resp.json()
+    except Exception as e:
+        attempt.error = str(e)
+        return None, attempt
+
+    if payload.get("errors"):
+        attempt.error = f"Indeed GraphQL error: {payload['errors'][0].get('message', payload['errors'])}"
+        return None, attempt
+
+    results = ((payload.get("data") or {}).get("jobData") or {}).get("results") or []
+    raw_job = (results[0].get("job") if results and isinstance(results[0], dict) else None) or None
+    if not isinstance(raw_job, dict):
+        attempt.has_unavailable = True
+        attempt.error = "Indeed job listing was not found or has expired"
+        return None, attempt
+
+    desc_html = str((raw_job.get("description") or {}).get("html") or "")
+    attempt.html_length = len(desc_html)
+    body = BeautifulSoup(unescape(desc_html), "html.parser").get_text("\n", strip=True)
+    body = re.sub(r"\n{3,}", "\n\n", body)
+
+    title = str(raw_job.get("title") or "").strip()
+    employer = raw_job.get("employer") or {}
+    company = (
+        str(employer.get("name") or "").strip()
+        or str(raw_job.get("sourceEmployerName") or "").strip()
+        or fallback_company
+    )
+
+    loc = raw_job.get("location") or {}
+    loc_parts = [str(loc.get(k) or "").strip() for k in ("city", "admin1Code", "countryCode")]
+    location = ", ".join(p for p in loc_parts if p)
+    attr_keys = {str(a.get("key") or "") for a in (raw_job.get("attributes") or []) if isinstance(a, dict)}
+    if remote_key in attr_keys and "remote" not in location.lower():
+        location = f"{location} (Remote)" if location else "Remote"
+
+    pay_range = _format_indeed_compensation(raw_job.get("compensation")) or _guess_pay(body)
+    attempt.title = title[:200]
+    attempt.raw_jd_length = len(body)
+    attempt.has_unavailable = _is_unavailable_text(body)
+
+    job = CandidateJob(
+        url=_indeed_canonical_url(url, jk),
+        title=title[:200],
+        company=company,
+        raw_jd=body[:12000],
+        location=location,
+        pay_range=pay_range,
+        extraction_method="indeed_graphql",
+    )
+    return job, attempt
+
+
 def _fetch_best_job_page_with_diagnostics(url: str, fallback_company: str) -> tuple[CandidateJob, list[FetchAttempt]]:
     best: CandidateJob | None = None
     last_error: Exception | None = None
     attempts: list[FetchAttempt] = []
+
+    if _extract_indeed_job_key(url):
+        indeed_job, indeed_attempt = _fetch_indeed_job_page(url, fallback_company)
+        if indeed_job and indeed_job.raw_jd:
+            indeed_attempt.accepted = _has_real_job_description(indeed_job.raw_jd)
+            attempts.append(indeed_attempt)
+            return indeed_job, attempts
+        attempts.append(indeed_attempt)
+        if indeed_attempt.has_unavailable:
+            return CandidateJob(url=_indeed_canonical_url(url, _extract_indeed_job_key(url)), company=fallback_company), attempts
+        if indeed_attempt.error:
+            last_error = RuntimeError(indeed_attempt.error)
+
     for user_agent in JOB_PAGE_USER_AGENTS:
         attempt = FetchAttempt(user_agent=user_agent)
         try:
@@ -417,14 +688,17 @@ def _parse_job_page(url: str, html: str, fallback_company: str) -> CandidateJob:
 
     phenom_job = _extract_phenom_job(url, html, fallback_company)
     if phenom_job and len(phenom_job.raw_jd) > 200:
-        return phenom_job
+        if _has_jd_markers(phenom_job.raw_jd) or len(phenom_job.raw_jd) >= 1500:
+            return phenom_job
 
     jsonld = _extract_jsonld_jobs(url, html)
-    if jsonld:
-        job = jsonld[0]
-        if job.raw_jd:
-            job.extraction_method = "jsonld"
-            return job
+    jsonld_job = jsonld[0] if jsonld and jsonld[0].raw_jd else None
+    if jsonld_job:
+        jsonld_job.extraction_method = "jsonld"
+        if _has_jd_markers(jsonld_job.raw_jd) or len(jsonld_job.raw_jd) >= 1500:
+            return jsonld_job
+
+    structured_job = phenom_job if (phenom_job and len(phenom_job.raw_jd) > 200) else jsonld_job
 
     soup = BeautifulSoup(html, "html.parser")
     for tag in soup(["script", "style", "nav", "footer", "header", "noscript"]):
@@ -441,6 +715,19 @@ def _parse_job_page(url: str, html: str, fallback_company: str) -> CandidateJob:
     text = soup.get_text("\n", strip=True)
     text = re.sub(r"\n{3,}", "\n\n", text)
     location = _guess_location(text)
+
+    if structured_job:
+        if _has_jd_markers(text) and len(text) > len(structured_job.raw_jd):
+            return CandidateJob(
+                url=structured_job.url or _clean_tracking_url(url),
+                title=(structured_job.title or title)[:200],
+                company=structured_job.company or fallback_company,
+                raw_jd=text[:12000],
+                location=structured_job.location or location,
+                pay_range=structured_job.pay_range or _guess_pay(text),
+                extraction_method="html_text",
+            )
+        return structured_job
 
     return CandidateJob(
         url=_clean_tracking_url(url),
@@ -490,66 +777,121 @@ def _is_unavailable_text(text: str) -> bool:
     )
 
 
-def _has_real_job_description(text: str) -> bool:
+def _has_jd_markers(text: str) -> bool:
     lowered = text.lower()
+    return any(marker in lowered for marker in REAL_JD_MARKERS)
+
+
+def _has_real_job_description(text: str) -> bool:
     if len(text.strip()) < 300:
         return False
     if _is_unavailable_text(text):
-        return any(marker in lowered for marker in REAL_JD_MARKERS)
+        return _has_jd_markers(text)
     return True
+
+
+def _extract_structured_jd_sections(item: dict) -> str:
+    """Combine description and sibling structured sections (responsibilities, qualifications,
+    compensation, etc.) from an embedded ATS/career-site JSON object without duplicating text."""
+    sections: list[str] = []
+    seen_norm: list[str] = []
+
+    for heading, keys in STRUCTURED_JD_SECTIONS:
+        for key in keys:
+            raw_val = _pick_string(item, (key,))
+            if not raw_val:
+                continue
+            plain = BeautifulSoup(unescape(raw_val), "html.parser").get_text("\n", strip=True)
+            plain = re.sub(r"\n{3,}", "\n\n", plain).strip()
+            if not plain:
+                continue
+            norm = re.sub(r"\s+", " ", plain).lower()
+            if any(norm in prev for prev in seen_norm):
+                continue
+            seen_norm.append(norm)
+            if heading and not norm.startswith(heading.lower()):
+                sections.append(f"{heading}\n{plain}")
+            else:
+                sections.append(plain)
+
+    return "\n\n".join(sections).strip()
+
+
+def _compose_structured_location(item: dict) -> str:
+    direct = _pick_string(item, ("location", "jobLocation", "cityStateCountry", "primaryLocation"))
+    if direct:
+        return direct
+    city = _pick_string(item, ("primary_city", "city"))
+    state = _pick_string(item, ("primary_state", "state"))
+    country = _pick_string(item, ("primary_country", "country"))
+    loc_type = _pick_string(item, ("location_type", "workSetup", "workLocationType"))
+    base = ", ".join(p for p in (city, state, country) if p)
+    if loc_type and loc_type.lower() not in base.lower():
+        return f"{base} ({loc_type})" if base else loc_type
+    return base
 
 
 def _extract_phenom_job(url: str, html: str, fallback_company: str) -> CandidateJob | None:
     blobs = _extract_json_blobs(html)
+    best_job: CandidateJob | None = None
+    best_score: tuple[int, int] = (-1, -1)
+
     for blob in blobs:
         for item in _walk_json(blob):
             if not isinstance(item, dict):
                 continue
             title = _pick_string(item, ("title", "jobTitle", "job_title", "requisitionTitle"))
-            description = _pick_string(item, (
-                "description", "jobDescription", "job_description",
-                "externalDescription", "fullDescription",
-            ))
-            job_id = _pick_string(item, ("jobId", "jobSeqNo", "reqId", "requisitionId"))
-            if not title or not description:
+            if not title:
                 continue
-            if "no longer available" in description.lower() and len(description) < 500:
+            body = _extract_structured_jd_sections(item)
+            if not body:
+                continue
+            if "no longer available" in body.lower() and len(body) < 500:
                 continue
 
-            location = _pick_string(item, ("location", "jobLocation", "cityStateCountry", "primaryLocation"))
-            category = _pick_string(item, ("category", "jobCategory", "jobFamily"))
-            posted = _pick_string(item, ("postedDate", "datePosted", "jobPostedDate"))
-            company = _pick_string(item, ("company", "companyName", "hiringOrganization")) or fallback_company
-            pay_range = _pick_string(item, ("salary", "salaryRange", "payRange"))
-            body = BeautifulSoup(unescape(description), "html.parser").get_text("\n", strip=True)
-            parts = [
+            job_id = _pick_string(item, ("jobId", "jobSeqNo", "reqId", "requisitionId", "ref", "clientid"))
+            location = _compose_structured_location(item)
+            category = _pick_string(item, ("category", "jobCategory", "jobFamily", "primary_category"))
+            posted = _pick_string(item, ("postedDate", "datePosted", "jobPostedDate", "open_date"))
+            company = _pick_string(item, ("company", "companyName", "company_name", "hiringOrganization")) or fallback_company
+            pay_range = _pick_string(item, ("salary", "salaryRange", "payRange")) or _guess_pay(body)
+
+            header_parts = [
                 title,
                 f"Company: {company}" if company else "",
                 f"Job ID: {job_id}" if job_id else "",
                 f"Location: {location}" if location else "",
                 f"Category: {category}" if category else "",
                 f"Posted: {posted}" if posted else "",
-                "",
-                body,
             ]
-            return CandidateJob(
+            header = "\n".join(p for p in header_parts if p)
+            raw_jd = f"{header}\n\n{body}".strip()[:12000]
+
+            candidate = CandidateJob(
                 url=_clean_tracking_url(url),
                 title=title.strip()[:200],
                 company=company.strip(),
-                raw_jd="\n".join(p for p in parts if p is not None).strip()[:12000],
+                raw_jd=raw_jd,
                 location=location.strip(),
                 pay_range=pay_range.strip(),
                 extraction_method="phenom_json",
             )
-    return None
+            score = (1 if _has_jd_markers(body) else 0, len(body))
+            if score > best_score:
+                best_score = score
+                best_job = candidate
+    return best_job
 
 
 def _extract_json_blobs(html: str) -> list:
     blobs = []
     soup = BeautifulSoup(html, "html.parser")
     for script in soup.find_all("script"):
+        if str(script.get("type") or "").strip().lower() == "application/ld+json":
+            continue
         text = script.string or script.get_text()
-        if not text or ("job" not in text.lower() and "requisition" not in text.lower()):
+        lowered = (text or "").lower()
+        if not text or not any(tok in lowered for tok in ("job", "requisition", "responsibilities", "qualifications")):
             continue
         for candidate in _balanced_json_candidates(text):
             try:
@@ -586,7 +928,8 @@ def _balanced_json_candidates(text: str) -> list[str]:
                 depth -= 1
                 if depth == 0:
                     candidate = text[start:index + 1]
-                    if "job" in candidate.lower() or "requisition" in candidate.lower():
+                    lowered = candidate.lower()
+                    if any(tok in lowered for tok in ("job", "requisition", "responsibilities", "qualifications")):
                         candidates.append(candidate)
                     break
     return candidates
@@ -711,5 +1054,5 @@ def _guess_location(text: str) -> str:
 
 
 def _guess_pay(text: str) -> str:
-    match = re.search(r"\$\s?[0-9][0-9,]*(?:\.\d+)?\s*(?:-|to)\s*\$?\s?[0-9][0-9,]*(?:\.\d+)?", text)
+    match = re.search(r"\$\s?[0-9][0-9,]*(?:\.\d+)?\s*(?:[-–—]|to)\s*\$?\s?[0-9][0-9,]*(?:\.\d+)?", text)
     return match.group(0) if match else ""

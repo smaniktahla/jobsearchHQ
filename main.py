@@ -1398,8 +1398,8 @@ def refresh_job_from_url(job_id: str, user: User = Depends(get_current_user)):
 
     parsed = process_intake("url_scrape", job.url)
     raw_jd = parsed.get("raw_jd", "").strip()
-    if not raw_jd:
-        raise HTTPException(502, "URL refresh returned no job description")
+    if not raw_jd or raw_jd.startswith("(Failed to scrape URL:"):
+        raise HTTPException(502, raw_jd or "URL refresh returned no job description")
 
     job.raw_jd = raw_jd
     if parsed.get("title"):

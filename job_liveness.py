@@ -134,6 +134,13 @@ def classify(url: str, status_code: int, final_url: str, html: str) -> tuple[str
 def check_url(url: str) -> tuple[str, str]:
     host = urlparse(url).netloc.lower()
     _throttle(host)
+    if company_site_search._extract_indeed_job_key(url):
+        job, attempt = company_site_search._fetch_indeed_job_page(url, "")
+        if job and job.raw_jd:
+            return "open", "Indeed listing active"
+        if attempt.has_unavailable:
+            return "closed", "Indeed listing not found"
+        return "unknown", attempt.error or (f"HTTP {attempt.status_code}" if attempt.status_code else "Indeed fetch failed")
     try:
         with httpx.Client(follow_redirects=True, timeout=20, headers=company_site_search._headers()) as c:
             r = c.get(url)
