@@ -533,6 +533,14 @@ class ScheduledSearchTrack(BaseModel):
     auto_process: bool = False
 
 
+class LanePayTarget(BaseModel):
+    """Pay targets for one resume lane. 0 = not set for that field."""
+    w2_salary_min: int = 0
+    w2_salary_max: int = 0
+    contract_hourly_min: int = 0
+    contract_hourly_max: int = 0
+
+
 class AppConfig(BaseModel):
     network_enabled: bool = False
     network_ai_opt_in: bool = False
@@ -555,12 +563,9 @@ class AppConfig(BaseModel):
             raise ValueError("Expected an HTTP(S) URL without credentials, or blank")
         return value
 
-    # Scoring targets
-    # 0 = not set. New accounts start with no personal data at all (see storage.load_config).
-    w2_salary_min: int = 0
-    w2_salary_max: int = 0
-    contract_hourly_min: int = 0
-    contract_hourly_max: int = 0
+    # Scoring targets, per resume lane (see lanes.py). 0 = not set. New accounts
+    # start with no personal data at all (see storage.load_config).
+    resume_lane_pay: dict[str, LanePayTarget] = {}
     # False only for accounts that have not finished the first-login setup wizard.
     # Existing config files predate the field, so they default to "done".
     onboarding_completed: bool = True

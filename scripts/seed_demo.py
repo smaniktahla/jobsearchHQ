@@ -24,7 +24,7 @@ import local_users  # noqa: E402
 import storage  # noqa: E402
 from models import (
     AppConfig, CompanyResearch, Contact, CoverLetter, EmailRecord, Education, FollowUp,
-    IntakeSource, Job, JobStatus, Language, MarketLane, ReviewStatus, ScoreBreakdown,
+    IntakeSource, Job, JobStatus, Language, LanePayTarget, MarketLane, ReviewStatus, ScoreBreakdown,
     WorkExperience,
 )
 
@@ -48,8 +48,11 @@ CONFIG = AppConfig(
     author_linkedin="https://linkedin.example.test/in/alex-morgan-demo",
     author_website="https://alexmorgan.example.test",
     timezone="America/New_York",
-    w2_salary_min=165000, w2_salary_max=215000,
-    contract_hourly_min=95, contract_hourly_max=130,
+    resume_lane_pay={
+        "director": LanePayTarget(w2_salary_min=180000, w2_salary_max=220000),
+        "base": LanePayTarget(w2_salary_min=130000, w2_salary_max=165000),
+        "contract": LanePayTarget(contract_hourly_min=95, contract_hourly_max=130),
+    },
     work_experience=[
         WorkExperience(company="Brightwave Systems", title="Director, Data Platforms",
                        start="2021-03", end=None, current=True,

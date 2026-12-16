@@ -9,7 +9,7 @@ Market lanes on a job (w2_sniper / contract / contract_to_hire / ignore) are unc
 employment type and score band, not which resume to send.
 """
 import storage
-from models import MarketLane
+from models import LanePayTarget, MarketLane
 
 LANE_KEYS = ("director", "base", "contract")
 
@@ -40,6 +40,47 @@ def loaded_keys(user_id: str) -> list[str]:
     return [k for k in LANE_KEYS if storage.load_resume_text(user_id, k)]
 
 
+def pay_target(config, key: str) -> LanePayTarget:
+    """This lane's pay targets (0 fields = not set for that lane)."""
+    return (config.resume_lane_pay or {}).get(key) or LanePayTarget()
+
+
+def best_pay_alignment(config, lanes: list[dict], pay_type: str, pay_min, pay_max) -> int | None:
+    """Deterministic pay_alignment (0-2) for a job with an extracted pay figure, checked against
+    EVERY loaded lane's target for that pay type and scored as the best of those fits — not just
+    whichever lane the model guessed for recommended_resume. That keeps a misclassified lane from
+    costing a job pay points it would have earned under the lane it actually belongs to.
+
+    Returns None when there isn't enough to go on (no stated pay, or no loaded lane has a target
+    set for that pay type) — the caller should fall back to the model's own estimate.
+    """
+    if pay_type not in ("w2", "hourly"):
+        return None
+    lo = pay_min if isinstance(pay_min, (int, float)) else pay_max
+    hi = pay_max if isinstance(pay_max, (int, float)) else pay_min
+    if not isinstance(lo, (int, float)) or not isinstance(hi, (int, float)):
+        return None
+    lo, hi = min(lo, hi), max(lo, hi)
+
+    best = None
+    for l in lanes:
+        pt = pay_target(config, l["key"])
+        target_min, target_max = (
+            (pt.w2_salary_min, pt.w2_salary_max) if pay_type == "w2"
+            else (pt.contract_hourly_min, pt.contract_hourly_max)
+        )
+        if not target_max:
+            continue  # this lane has no target set for this pay type
+        if hi >= target_min and lo <= target_max:
+            fit = 2
+        elif hi >= target_min * 0.85 and lo <= target_max * 1.15:
+            fit = 1
+        else:
+            fit = 0
+        best = fit if best is None else max(best, fit)
+    return best
+
+
 def available(user_id: str, config) -> list[dict]:
     """The lanes that have an uploaded resume, with the text the scorer sees."""
     return [{"key": k, "label": label(config, k), "description": description(config, k)}
@@ -55,6 +96,22 @@ def prompt_block(lanes: list[dict]) -> str:
         "responsibilities and level, not by whether it is W2 or contract. Lanes:\n"
         f"{rows}\n"
         'Set "recommended_resume" to that lane key. Use "none" only when the lane assignment above is "ignore".'
+    )
+
+
+def pay_prompt_block(config, lanes: list[dict]) -> str:
+    """Per-lane pay targets, for scoring pay_alignment against whichever lane the job best fits."""
+    if not lanes:
+        return "Candidate pay targets: not specified (no resume lanes set up yet; judge pay on market norms for the role)."
+    rows = []
+    for l in lanes:
+        pt = pay_target(config, l["key"])
+        w2 = f"${pt.w2_salary_min:,}-${pt.w2_salary_max:,}/year" if pt.w2_salary_max else "not specified"
+        hourly = f"${pt.contract_hourly_min}-${pt.contract_hourly_max}/hour" if pt.contract_hourly_max else "not specified"
+        rows.append(f'- "{l["key"]}" ({l["label"]}): W2 {w2}; Contract {hourly}')
+    return (
+        "Candidate pay targets, by resume lane (score pay_alignment against whichever lane this role best "
+        "fits, same lane as \"recommended_resume\"):\n" + "\n".join(rows)
     )
 
 
