@@ -2039,15 +2039,24 @@ def agent_record_application_result(job_id: str, result: ApplicationResult, admi
 
 @app.post("/api/agent/jobs/{job_id}/evidence")
 def agent_record_evidence(job_id: str, evidence: PostingEvidence, admin_id: str = agent_scope("executor_write")):
-    """Record a posting or accessibility observation in the job log."""
+    """Record a posting or accessibility observation in the job log.
+    Closed-posting verdicts also persist posting_status='closed' so the job leaves /api/agent/ready-queue."""
     with storage.job_activity_lock:
         job = storage.load_job(admin_id, job_id)
         if not job:
             raise HTTPException(404, "Job not found")
+        now = datetime.now(timezone.utc).isoformat()
         event = AgentEvent(event_type=AgentEventType.EVIDENCE, evidence=evidence)
         job.agent_log.append(event)
+        if evidence.kind == "closed_posting" and (evidence.verdict or "").strip().lower() in ("closed", "expired", "unavailable"):
+            if (job.posting_status or "").strip().lower() != "closed":
+                job.posting_closed_at = evidence.observed_at or now
+            job.posting_status = "closed"
+            job.posting_checked_at = evidence.observed_at or now
+            job.posting_reason = (evidence.note or evidence.verdict or "closed on employer site")[:500]
+            job.updated_at = now
         storage.save_job_activity(admin_id, job)
-        return {"id": job_id, "event": job.agent_log[-1].model_dump()}
+        return {"id": job_id, "posting_status": job.posting_status, "event": job.agent_log[-1].model_dump()}
 
 
 @app.get("/api/agent/jobs/{job_id}/eligibility")
