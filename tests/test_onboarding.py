@@ -37,9 +37,9 @@ def test_fresh_account_config_is_blank():
         assert getattr(c, f) == '', f
     for f in ('deal_breakers', 'preferred_keywords', 'scheduled_search_terms', 'work_experience', 'certifications'):
         assert getattr(c, f) == [], f
-    for f in ('w2_salary_min', 'w2_salary_max', 'contract_hourly_min', 'contract_hourly_max',
-              'prefilter_w2_floor', 'prefilter_hourly_floor'):
+    for f in ('prefilter_w2_floor', 'prefilter_hourly_floor'):
         assert getattr(c, f) == 0, f
+    assert c.resume_lane_pay == {}
     assert not c.prefilter_dc_metro_only and not c.prefilter_manager_plus_only
 
 
@@ -75,7 +75,8 @@ def test_wizard_endpoints_round_trip(client):
     assert (c['fast_provider'], c['strong_provider'], c['gemini_api_key']) == ('gemini', 'gemini', 'AIza-test')
     assert c['scheduled_search_terms'] == ['PM', 'Ops Manager']
     assert c['scheduled_search_remote'] is True and c['scheduled_search_hybrid'] is False
-    assert c['w2_salary_min'] == 90000 and c['contract_hourly_max'] == 0
+    assert c['resume_lane_pay']['base']['w2_salary_min'] == 90000
+    assert c['resume_lane_pay']['base']['contract_hourly_max'] == 0
     assert c['deal_breakers'] == ['relocation'] and c['onboarding_completed'] is False
 
     # Saving the regular Settings form must not flip the wizard flag or wipe intake pre-filter knobs.

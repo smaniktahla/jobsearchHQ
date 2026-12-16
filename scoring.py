@@ -145,11 +145,13 @@ CANDIDATE BACKGROUND:
 SCORING RUBRIC:
 - skills_match (0-4): How well do the candidate's hard skills match the JD requirements? 4 = near-perfect overlap, 0 = completely different domain.
 - scope_impact (0-3): Does the role's seniority, scope, and leadership expectations match the candidate's level? 3 = ideal match, 0 = way too junior or senior.
-- pay_alignment (0-2): Based on the stated or inferred pay range vs candidate targets. 2 = within range, 1 = close, 0 = way off or unstated.
+- pay_alignment (0-2): Your best estimate, based on the stated or inferred pay range vs the candidate pay targets below. 2 = within range, 1 = close, 0 = way off or unstated. This is a fallback only: whenever the JD states or clearly implies a number, extraction (below) takes over and this estimate is not used.
 
-Candidate pay targets:
-- W2: {w2_range}
-- Contract: {hourly_range}
+Also extract the JD's actual pay, regardless of which lane it belongs to:
+- stated_pay_type: "w2" (salary/annual), "hourly" (contract/rate), or "unspecified" if the JD gives no number at all.
+- stated_pay_min / stated_pay_max: plain numbers (annual dollars for w2, dollars/hour for hourly), or null if unspecified. A single stated figure (e.g. "$120,000") goes in both min and max.
+
+{pay_targets}
 
 Deal breakers (auto-flag if present): {deal_breakers}
 
@@ -170,6 +172,9 @@ You MUST respond with ONLY valid JSON matching this exact structure (no markdown
   "skills_match": 0,
   "scope_impact": 0,
   "pay_alignment": 0,
+  "stated_pay_type": "w2|hourly|unspecified",
+  "stated_pay_min": null,
+  "stated_pay_max": null,
   "skills_rationale": "string - 1-2 sentences explaining skills score",
   "scope_rationale": "string - 1-2 sentences explaining scope score",
   "pay_rationale": "string - 1 sentence explaining pay score",
@@ -196,10 +201,7 @@ def score_job(job: Job, user_id: str = None) -> ScoreBreakdown:
         resume_lanes=lanes.prompt_block(lane_list),
         lane_keys=lanes.keys_for_schema(lane_list),
         full_history=full_history,
-        w2_range=(f"${config.w2_salary_min:,} - ${config.w2_salary_max:,}/year"
-                  if config.w2_salary_max else "not specified (judge pay on market norms for the role)"),
-        hourly_range=(f"${config.contract_hourly_min} - ${config.contract_hourly_max}/hour"
-                      if config.contract_hourly_max else "not specified"),
+        pay_targets=lanes.pay_prompt_block(config, lane_list),
         deal_breakers=", ".join(config.deal_breakers) or "none specified",
     )
 
@@ -214,6 +216,9 @@ IMPORTANT: Respond with ONLY valid JSON using EXACTLY these keys and value types
   "skills_match": <integer 0-4>,
   "scope_impact": <integer 0-3>,
   "pay_alignment": <integer 0-2>,
+  "stated_pay_type": "<w2|hourly|unspecified>",
+  "stated_pay_min": <number or null>,
+  "stated_pay_max": <number or null>,
   "skills_rationale": "<string>",
   "scope_rationale": "<string>",
   "pay_rationale": "<string>",
@@ -255,6 +260,19 @@ No markdown. No explanation. No extra keys. ONLY the JSON object.""".replace("{l
     sm = safe_int(data.get("skills_match"), 0)
     si = safe_int(data.get("scope_impact"), 0)
     pa = safe_int(data.get("pay_alignment"), 0)
+
+    # Deterministic override: when the JD states a real number, check it against every
+    # loaded lane's target for that pay type (not just the lane the model picked for
+    # recommended_resume) and take the best fit. A misclassified lane then no longer costs
+    # the job pay points it would actually earn under the lane it really belongs to.
+    pay_override = lanes.best_pay_alignment(
+        config, lane_list,
+        str(data.get("stated_pay_type", "unspecified")).lower().strip(),
+        data.get("stated_pay_min"), data.get("stated_pay_max"),
+    )
+    if pay_override is not None:
+        pa = pay_override
+
     total = min(sm, 4) + min(si, 3) + min(pa, 2)
 
     lane_str = str(data.get("recommended_lane", "ignore")).lower().strip()

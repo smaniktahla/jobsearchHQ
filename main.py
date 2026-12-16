@@ -47,7 +47,7 @@ import invites
 from pydantic import BaseModel
 from models import (
     ReviewStatus, AgentEvent, AgentEventType, AppConfig, ApplicationResult, SubmissionRecord,
-    EmailCompose, EmailRecord, IntakeSource, Job, JobCreate, PostingEvidence,
+    EmailCompose, EmailRecord, IntakeSource, Job, JobCreate, LanePayTarget, PostingEvidence,
     JobStatus, JobUpdate, MarketLane, ProfileUpdate, User,
 )
 import docx_builder
@@ -670,6 +670,7 @@ def get_resume_lanes(user: User = Depends(get_current_user)):
             "key": k, "label": lanes.label(config, k), "description": lanes.description(config, k),
             "default_description": lanes.DEFAULT_DESCRIPTIONS[k], "loaded": k in loaded,
             "has_original": bool(storage.load_resume_original(user.id, k)), "jobs": counts[k],
+            "pay": lanes.pay_target(config, k).model_dump(),
         } for k in lanes.LANE_KEYS],
         "unassigned": unassigned,
     }
@@ -677,7 +678,9 @@ def get_resume_lanes(user: User = Depends(get_current_user)):
 
 @app.put("/api/resume-lanes")
 async def put_resume_lanes(request: Request, user: User = Depends(get_current_user)):
-    """Save lane descriptions: {"descriptions": {"director": "...", ...}}. Blank resets to the default."""
+    """Save lane descriptions and pay targets:
+    {"descriptions": {"director": "...", ...}, "pay": {"director": {"w2_salary_min": 0, ...}, ...}}.
+    Blank description resets to the default; all-zero pay fields clear that lane's override."""
     body = await request.json()
     config = storage.load_config(user.id)
     descriptions = dict(config.resume_lane_descriptions or {})
@@ -690,6 +693,24 @@ async def put_resume_lanes(request: Request, user: User = Depends(get_current_us
         else:
             descriptions.pop(k, None)
     config.resume_lane_descriptions = descriptions
+
+    lane_pay = dict(config.resume_lane_pay or {})
+    for k, p in (body.get("pay") or {}).items():
+        if k not in lanes.LANE_KEYS:
+            raise HTTPException(400, f"Unknown lane '{k}'")
+        p = p or {}
+        pt = LanePayTarget(
+            w2_salary_min=max(0, int(p.get("w2_salary_min") or 0)),
+            w2_salary_max=max(0, int(p.get("w2_salary_max") or 0)),
+            contract_hourly_min=max(0, int(p.get("contract_hourly_min") or 0)),
+            contract_hourly_max=max(0, int(p.get("contract_hourly_max") or 0)),
+        )
+        if pt.w2_salary_max or pt.contract_hourly_max:
+            lane_pay[k] = pt
+        else:
+            lane_pay.pop(k, None)
+    config.resume_lane_pay = lane_pay
+
     storage.save_config(user.id, config)
     return {"ok": True}
 
@@ -2479,6 +2500,7 @@ def update_config(config: AppConfig, user: User = Depends(get_current_user)):
     config.author_github   = existing.author_github
     config.author_portfolio = existing.author_portfolio
     config.resume_lane_descriptions = existing.resume_lane_descriptions
+    config.resume_lane_pay = existing.resume_lane_pay
     # Not editable from the Settings form: wizard state and intake pre-filter knobs.
     config.onboarding_completed = existing.onboarding_completed
     config.prefilter_w2_floor = existing.prefilter_w2_floor
@@ -2655,10 +2677,16 @@ def onboarding_preferences(data: OnboardingPreferences, user: User = Depends(get
         config.scheduled_search_remote = data.work_mode == "remote"
         config.scheduled_search_hybrid = data.work_mode in ("hybrid", "any")
         config.scheduled_search_onsite = data.work_mode in ("onsite", "any")
-    config.w2_salary_min = max(0, data.w2_salary_min)
-    config.w2_salary_max = max(0, data.w2_salary_max)
-    config.contract_hourly_min = max(0, data.contract_hourly_min)
-    config.contract_hourly_max = max(0, data.contract_hourly_max)
+    # The wizard only has one resume slot (uploaded in the previous step, into "base"),
+    # so a pay target entered here applies to that lane. Lane-specific overrides for
+    # additional resumes are set later in Settings → Resumes.
+    if data.w2_salary_max or data.contract_hourly_max:
+        lane_pay = dict(config.resume_lane_pay or {})
+        lane_pay["base"] = LanePayTarget(
+            w2_salary_min=max(0, data.w2_salary_min), w2_salary_max=max(0, data.w2_salary_max),
+            contract_hourly_min=max(0, data.contract_hourly_min), contract_hourly_max=max(0, data.contract_hourly_max),
+        )
+        config.resume_lane_pay = lane_pay
     config.deal_breakers = _clean_list(data.deal_breakers)
     config.preferred_keywords = _clean_list(data.preferred_keywords)
     storage.save_config(user.id, config)
