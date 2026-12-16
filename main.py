@@ -61,6 +61,7 @@ import archiving
 import company_research
 import people_search
 import company_site_search
+import glassdoor_scraper
 import ai_router
 import lanes
 import writing_samples
@@ -775,7 +776,7 @@ def intake_job(
 ):
     if not raw_input.strip():
         raise HTTPException(400, "No input provided")
-    job = _build_intake_job(source, process_intake(source, raw_input))
+    job = _build_intake_job(source, process_intake(source, raw_input, user_id=user.id))
     _extract_intake_metadata(job, user.id)
     existing = _existing_duplicate(user.id, job)
     if existing:
@@ -834,7 +835,7 @@ def agent_intake(data: AgentIntake, admin_id: str = agent_scope("management")):
 
         # The URL handler expects a URL. A supplied JD should be parsed as text.
         handler = "manual_paste" if data.source == "url_scrape" and raw_input else data.source
-        parsed = process_intake(handler, raw_input or (url if handler == "url_scrape" else ""))
+        parsed = process_intake(handler, raw_input or (url if handler == "url_scrape" else ""), user_id=admin_id)
         job = _build_intake_job(data.source, parsed, title=title, company=company, url=url)
         job.source = data.source
         job.ats_url = (data.apply_url or "").strip()
@@ -1008,7 +1009,7 @@ def _run_cleanup_jds(user_id: str):
             break
         _cleanup_task["current"] = f"{job.company}: {job.title}"
         try:
-            if jd_cleanup.rescrape_job(job):
+            if jd_cleanup.rescrape_job(job, user_id=user_id):
                 storage.save_job(user_id, job)
                 _cleanup_task["fixed"] += 1
             else:
@@ -1386,9 +1387,11 @@ def debug_url_intake(url: str, user: User = Depends(get_current_user)):
     if not url.strip():
         raise HTTPException(400, "No URL provided")
     try:
+        gd_cookie = storage.load_config(user.id).glassdoor_cookie
         job, attempts = company_site_search._fetch_best_job_page_with_diagnostics(
             url,
             company_site_search._company_from_host(url),
+            glassdoor_cookie=gd_cookie,
         )
         return {
             "url": url,
@@ -1417,7 +1420,7 @@ def refresh_job_from_url(job_id: str, user: User = Depends(get_current_user)):
     if not job.url.strip():
         raise HTTPException(400, "Job has no URL to refresh")
 
-    parsed = process_intake("url_scrape", job.url)
+    parsed = process_intake("url_scrape", job.url, user_id=user.id)
     raw_jd = parsed.get("raw_jd", "").strip()
     if not raw_jd or raw_jd.startswith("(Failed to scrape URL:"):
         raise HTTPException(502, raw_jd or "URL refresh returned no job description")
@@ -1468,7 +1471,8 @@ def check_posting(job_id: str, user: User = Depends(get_current_user)):
         raise HTTPException(404, "Job not found")
     if not job.url.strip():
         raise HTTPException(400, "Job has no URL to check")
-    job_liveness.check_job(job)
+    gd_cookie = storage.load_config(user.id).glassdoor_cookie
+    job_liveness.check_job(job, glassdoor_cookie=gd_cookie)
     storage.save_job(user.id, job)
     return enrich_job(job)
 
@@ -2482,9 +2486,67 @@ def _normalize_people_search(config: AppConfig) -> None:
         setattr(config, f"{p}_api_key", (getattr(config, f"{p}_api_key") or "").strip())
 
 
+class GlassdoorCookieRequest(BaseModel):
+    cookie: str = ""
+
+
+@app.get("/api/config/glassdoor-status")
+def get_glassdoor_status(user: User = Depends(get_current_user)):
+    """Return safe metadata about this account's saved Glassdoor session (never raw cookie values)."""
+    config = storage.load_config(user.id)
+    summary = glassdoor_scraper.cookie_summary(config.glassdoor_cookie)
+    summary["updated_at"] = config.glassdoor_cookie_updated_at
+    return summary
+
+
+@app.post("/api/config/glassdoor-cookie")
+def save_glassdoor_cookie(req: GlassdoorCookieRequest, user: User = Depends(get_current_user)):
+    """Parse and store a per-user Glassdoor session cookie (accepts Cookie header, Copy-as-cURL, or JSON)."""
+    cookie_header, csrf_token = glassdoor_scraper.parse_session_input(req.cookie)
+    if not cookie_header:
+        raise HTTPException(
+            400,
+            "No valid cookies found. Paste a Cookie header, Copy-as-cURL command from glassdoor.com, or bookmarklet output.",
+        )
+    stored = f"Cookie: {cookie_header}"
+    if csrf_token:
+        stored += f"\ngd-csrf-token: {csrf_token}"
+    config = storage.load_config(user.id)
+    config.glassdoor_cookie = stored
+    config.glassdoor_cookie_updated_at = datetime.now(timezone.utc).isoformat()
+    storage.save_config(user.id, config)
+    summary = glassdoor_scraper.cookie_summary(config.glassdoor_cookie)
+    summary["updated_at"] = config.glassdoor_cookie_updated_at
+    return summary
+
+
+@app.delete("/api/config/glassdoor-cookie")
+def clear_glassdoor_cookie(user: User = Depends(get_current_user)):
+    """Remove this account's saved Glassdoor session cookie."""
+    config = storage.load_config(user.id)
+    config.glassdoor_cookie = ""
+    config.glassdoor_cookie_updated_at = ""
+    storage.save_config(user.id, config)
+    return {"configured": False, "cookie_count": 0, "cookie_names": [], "has_csrf_token": False, "updated_at": ""}
+
+
+@app.post("/api/config/test-glassdoor")
+def test_glassdoor_session(req: GlassdoorCookieRequest | None = None, user: User = Depends(get_current_user)):
+    """Verify Glassdoor GraphQL connectivity (using the supplied cookie, saved cookie, or public session)."""
+    cookie_input = (req.cookie if req and req.cookie.strip() else storage.load_config(user.id).glassdoor_cookie)
+    try:
+        return glassdoor_scraper.test_session(cookie_input)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    except Exception as e:
+        raise HTTPException(502, str(e))
+
+
 @app.get("/api/config")
 def get_config(user: User = Depends(get_current_user)):
-    return storage.load_config(user.id).model_dump()
+    d = storage.load_config(user.id).model_dump()
+    d["glassdoor_cookie"] = ""  # managed via /api/config/glassdoor-*; never expose raw session cookies here
+    return d
 
 
 @app.put("/api/config")
@@ -2520,6 +2582,8 @@ def update_config(config: AppConfig, user: User = Depends(get_current_user)):
     config.education       = existing.education
     config.certifications  = existing.certifications
     config.languages       = existing.languages
+    config.glassdoor_cookie = existing.glassdoor_cookie
+    config.glassdoor_cookie_updated_at = existing.glassdoor_cookie_updated_at
     # Older Settings clients omit these new fields. An explicit empty choice still clears them.
     for field in ("scheduled_search_job_type", "scheduled_search_tracks"):
         if field not in config.model_fields_set:
@@ -2530,7 +2594,9 @@ def update_config(config: AppConfig, user: User = Depends(get_current_user)):
     if config.auto_approve_enabled:
         # Settings changed (cap, threshold, switch): approve what now qualifies instead of waiting for the nightly run.
         threading.Thread(target=auto_approve.run, args=(user.id, config), daemon=True).start()
-    return config.model_dump()
+    d = config.model_dump()
+    d["glassdoor_cookie"] = ""
+    return d
 
 
 @app.get("/api/config/export")

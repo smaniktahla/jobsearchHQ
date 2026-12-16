@@ -672,6 +672,9 @@ class AppConfig(BaseModel):
     pdl_api_key: str = ""
     hunter_api_key: str = ""
     apollo_api_key: str = ""
+    # --- Board authentication sessions (per-user; never returned on GET /api/config) ---
+    glassdoor_cookie: str = ""
+    glassdoor_cookie_updated_at: str = ""
     # --- AI Provider ---
     # fast_provider: scoring, metadata, research (cheap/free tasks)
     # strong_provider: resumes, cover letters, LinkedIn messages (quality tasks)

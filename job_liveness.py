@@ -20,6 +20,7 @@ from urllib.parse import urlparse
 import httpx
 
 import company_site_search
+import glassdoor_scraper
 import storage
 from models import Job, JobStatus, ReviewStatus
 
@@ -32,7 +33,7 @@ MANUAL_REASON = "set manually"
 RECHECK_OPEN_DAYS = 7
 RECHECK_UNKNOWN_DAYS = 14
 HOST_MIN_INTERVAL = 2.0   # seconds between requests to the same host
-SLOW_HOSTS = {"www.linkedin.com": 4.0, "www.indeed.com": 4.0}   # be gentler where we're likelier to be rate-limited
+SLOW_HOSTS = {"www.linkedin.com": 4.0, "www.indeed.com": 4.0, "www.glassdoor.com": 4.0}   # be gentler where we're likelier to be rate-limited
 DEFAULT_BATCH = 300
 
 CLOSED_PHRASES = (
@@ -131,9 +132,18 @@ def classify(url: str, status_code: int, final_url: str, html: str) -> tuple[str
     return "unknown", "no clear signal"
 
 
-def check_url(url: str) -> tuple[str, str]:
+def check_url(url: str, glassdoor_cookie: str = "") -> tuple[str, str]:
     host = urlparse(url).netloc.lower()
     _throttle(host)
+    if glassdoor_scraper.extract_listing_id(url):
+        gd = glassdoor_scraper.fetch_job(url, cookie_input=glassdoor_cookie)
+        if gd.expired:
+            return "closed", "Glassdoor listing expired"
+        if gd.missing:
+            return "closed", "Glassdoor listing not found"
+        if gd.raw_jd:
+            return "open", "Glassdoor listing active"
+        return "unknown", gd.error or (f"HTTP {gd.status_code}" if gd.status_code else "Glassdoor fetch failed")
     if company_site_search._extract_indeed_job_key(url):
         job, attempt = company_site_search._fetch_indeed_job_page(url, "")
         if job and job.raw_jd:
@@ -149,11 +159,11 @@ def check_url(url: str) -> tuple[str, str]:
         return "unknown", f"fetch failed: {type(e).__name__}"
 
 
-def check_job(job: Job) -> bool:
+def check_job(job: Job, glassdoor_cookie: str = "") -> bool:
     """Check one job in place; returns False if it has no URL. Caller saves."""
     if not job.url.strip():
         return False
-    status, reason = check_url(job.url)
+    status, reason = check_url(job.url, glassdoor_cookie=glassdoor_cookie)
     now = datetime.now(timezone.utc).isoformat()
     if status == "closed" and job.posting_status != "closed":
         job.posting_closed_at = now
@@ -207,6 +217,7 @@ def run_pass(user_id: str, limit: int = DEFAULT_BATCH) -> dict:
                  "started_at": datetime.now(timezone.utc).isoformat()}
         _runs[user_id] = state
     try:
+        gd_cookie = storage.load_config(user_id).glassdoor_cookie
         batch = due_jobs(user_id, limit)
         state["total"] = len(batch)
         for stale in batch:
@@ -216,7 +227,7 @@ def run_pass(user_id: str, limit: int = DEFAULT_BATCH) -> dict:
                 state["done"] += 1
                 continue
             try:
-                check_job(job)
+                check_job(job, glassdoor_cookie=gd_cookie)
                 storage.save_job(user_id, job)
                 state[job.posting_status] += 1
             except Exception as e:

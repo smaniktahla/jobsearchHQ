@@ -749,6 +749,29 @@ input,textarea,select{background:var(--surface2);border:1px solid var(--border);
       </div>
     </div>
   </div>
+  <div class="card mb-16" id="glassdoor-session-card">
+    <div class="card-header">Glassdoor Session (Optional Authentication)</div>
+    <p style="font-size:13px;color:var(--text-dim);margin:6px 0 10px">Direct Glassdoor URL scraping, Refresh From URL, and posting checks use Glassdoor's GraphQL API automatically. Adding your own Glassdoor session cookie authenticates those requests under your account.</p>
+    <div id="gd-session-summary" style="font-size:13px;margin-bottom:10px;color:var(--text-dim)">Checking status…</div>
+    <div class="form-group">
+      <label for="cfg-gd-cookie">Paste Glassdoor Cookie header, DevTools <em>Copy as cURL</em>, or bookmarklet output</label>
+      <textarea id="cfg-gd-cookie" rows="3" placeholder="Cookie: gdId=...; JSESSIONID=...  (or paste a full 'Copy as cURL' from glassdoor.com Network tab)"></textarea>
+      <div style="font-size:11px;color:var(--text-dim);margin-top:4px">Stored per-account and never echoed back in full. Tip: in Chrome/Edge DevTools → Network → right-click any <code>glassdoor.com</code> request → <strong>Copy as cURL</strong> (captures <code>HttpOnly</code> session cookies and CSRF token automatically).</div>
+    </div>
+    <div class="flex gap-8 items-center" style="flex-wrap:wrap;margin-top:8px">
+      <button type="button" class="btn btn-primary btn-sm" onclick="saveGlassdoorCookie()">Save Session</button>
+      <button type="button" class="btn btn-ghost btn-sm" onclick="testGlassdoorSession()">Test Glassdoor</button>
+      <button type="button" class="btn btn-ghost btn-sm" onclick="clearGlassdoorCookie()">Clear</button>
+      <span id="gd-session-status" class="text-sm"></span>
+    </div>
+    <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--border);font-size:12px;color:var(--text-dim)">
+      <div style="margin-bottom:6px"><strong>1-Click Bookmarklet:</strong> Drag this link to your bookmarks bar, then click it while signed into <code>glassdoor.com</code> to copy your cookies and jump straight back here:</div>
+      <div class="flex gap-8 items-center" style="flex-wrap:wrap">
+        <a id="gd-bookmarklet" class="btn btn-ghost btn-sm" href="#" onclick="event.preventDefault();toast('Drag this button to your browser bookmarks bar (or click Copy Bookmarklet).')" style="text-decoration:none">Grab Glassdoor Cookie</a>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="copyGlassdoorBookmarklet()">Copy Bookmarklet Code</button>
+      </div>
+    </div>
+  </div>
   <div class="sx-savebar"><button class="btn btn-primary" onclick="saveConfig()">Save Settings</button></div>
   </section>
   <section class="sx-page" id="sx-ai" style="display:none">
@@ -2170,6 +2193,7 @@ async function loadSettings(){
   document.getElementById('cfg-auto-research-threshold').value=c.auto_research_threshold||9;
   document.getElementById('cfg-auto-research-cap').value=c.auto_research_daily_cap||25;
   loadPeopleSearchSettings(c);
+  loadGlassdoorSession();
   refreshMissingResumes();
   refreshMissingResearch();
   if(c.resume_labels){resumeLabels=c.resume_labels;document.getElementById('cfg-label-director').value=c.resume_labels.director||'';document.getElementById('cfg-label-base').value=c.resume_labels.base||'';document.getElementById('cfg-label-contract').value=c.resume_labels.contract||'';['director','base','contract'].forEach(k=>{const opt=document.getElementById('opt-'+k);if(opt)opt.textContent=resumeLabels[k]||k})}
@@ -2409,6 +2433,68 @@ async function runAITest(el,fn){
   finally{clearInterval(iv);clearTimeout(to)}
 }
 async function testAIProvider(tier){const s=document.getElementById('test-'+tier+'-provider-status');try{const r=await runAITest(s,async()=>{await saveConfig({silent:true});return api('/api/config/test-ai-provider?tier='+tier,{method:'POST'})});s.textContent='✓ '+r.model+' responded: "'+r.reply+'"';s.style.color='var(--green)'}catch(e){s.textContent='✕ '+e.message;s.style.color='var(--red)'}}
+
+function _glassdoorBookmarkletHref(){
+  const target=window.location.origin+'/#settings/automation';
+  const code=`(()=>{if(!location.hostname.includes('glassdoor')){alert('Open glassdoor.com while signed in, then click this bookmarklet.');return;}const c=document.cookie;if(!c){alert('No readable cookies found. Use DevTools -> Network -> Copy as cURL instead.');return;}const done=()=>{alert('Copied Glassdoor cookies! Paste them into JSHQ Settings -> Glassdoor Session.');window.open(${JSON.stringify(target)},'_blank');};if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(c).then(done).catch(()=>{prompt('Copy these Glassdoor cookies:',c);window.open(${JSON.stringify(target)},'_blank');});}else{prompt('Copy these Glassdoor cookies:',c);window.open(${JSON.stringify(target)},'_blank');}})();`;
+  return 'javascript:'+encodeURIComponent(code);
+}
+function _renderGlassdoorStatus(s){
+  const el=document.getElementById('gd-session-summary');
+  if(!el)return;
+  if(s&&s.configured){
+    const when=s.updated_at?(' · saved '+new Date(s.updated_at).toLocaleString()):'';
+    const csrf=s.has_csrf_token?' + CSRF token':'';
+    el.innerHTML=`<span style="color:var(--green);font-weight:600">✓ Authenticated session saved</span> (${s.cookie_count} cookies${csrf}${esc(when)})`;
+  }else{
+    el.textContent='Not configured — using public Glassdoor GraphQL (no user cookie saved).';
+  }
+}
+async function loadGlassdoorSession(){
+  const bm=document.getElementById('gd-bookmarklet');
+  if(bm)bm.href=_glassdoorBookmarkletHref();
+  try{const s=await api('/api/config/glassdoor-status');_renderGlassdoorStatus(s);}catch(e){}
+}
+async function saveGlassdoorCookie(){
+  const ta=document.getElementById('cfg-gd-cookie');
+  const st=document.getElementById('gd-session-status');
+  const raw=(ta?.value||'').trim();
+  if(!raw){st.textContent='Paste a Cookie header or Copy-as-cURL first.';st.style.color='var(--red)';return;}
+  st.textContent='Saving…';st.style.color='var(--text-dim)';
+  try{
+    const s=await api('/api/config/glassdoor-cookie',{method:'POST',body:{cookie:raw}});
+    ta.value='';
+    _renderGlassdoorStatus(s);
+    st.textContent=`✓ Saved (${s.cookie_count} cookies). Click Test Glassdoor to verify.`;st.style.color='var(--green)';
+    toast('Glassdoor session saved');
+  }catch(e){st.textContent='✕ '+e.message;st.style.color='var(--red)';}
+}
+async function testGlassdoorSession(){
+  const ta=document.getElementById('cfg-gd-cookie');
+  const st=document.getElementById('gd-session-status');
+  const raw=(ta?.value||'').trim();
+  st.textContent='Testing Glassdoor GraphQL…';st.style.color='var(--text-dim)';
+  try{
+    const r=await api('/api/config/test-glassdoor',{method:'POST',body:{cookie:raw}});
+    st.textContent='✓ '+r.message;st.style.color='var(--green)';
+  }catch(e){st.textContent='✕ '+e.message;st.style.color='var(--red)';}
+}
+async function clearGlassdoorCookie(){
+  const st=document.getElementById('gd-session-status');
+  try{
+    const s=await api('/api/config/glassdoor-cookie',{method:'DELETE'});
+    document.getElementById('cfg-gd-cookie').value='';
+    _renderGlassdoorStatus(s);
+    st.textContent='Session cleared.';st.style.color='var(--text-dim)';
+    toast('Glassdoor session cleared');
+  }catch(e){st.textContent='✕ '+e.message;st.style.color='var(--red)';}
+}
+function copyGlassdoorBookmarklet(){
+  const href=_glassdoorBookmarkletHref();
+  if(navigator.clipboard&&navigator.clipboard.writeText){
+    navigator.clipboard.writeText(href).then(()=>toast('Bookmarklet copied — paste as a bookmark URL')).catch(()=>prompt('Copy bookmarklet URL:',href));
+  }else{prompt('Copy bookmarklet URL:',href);}
+}
 const PS_SOURCES=['pdl','hunter','apollo'];
 function loadPeopleSearchSettings(c){
   const on=c.people_search_providers||[];

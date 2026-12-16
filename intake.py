@@ -15,6 +15,8 @@ import httpx
 from bs4 import BeautifulSoup
 
 import company_site_search
+import glassdoor_scraper
+import storage
 from storage import sanitize_unicode
 
 
@@ -46,16 +48,17 @@ class ManualPasteHandler(IntakeHandler):
 class URLScrapeHandler(IntakeHandler):
     """Scrape a job posting from a URL."""
 
-    def parse(self, raw_input: str) -> dict:
+    def parse(self, raw_input: str, glassdoor_cookie: str = "") -> dict:
         url = raw_input.strip()
         try:
             parsed_job = company_site_search._fetch_best_job_page(
                 url,
                 company_site_search._company_from_host(url),
+                glassdoor_cookie=glassdoor_cookie,
             )
             if parsed_job and parsed_job.raw_jd and (
                 company_site_search._has_real_job_description(parsed_job.raw_jd)
-                or parsed_job.extraction_method == "indeed_graphql"
+                or parsed_job.extraction_method in ("indeed_graphql", "glassdoor_graphql", "glassdoor_graphql_auth")
             ):
                 return {
                     "raw_jd": parsed_job.raw_jd,
@@ -68,6 +71,10 @@ class URLScrapeHandler(IntakeHandler):
             if company_site_search._extract_indeed_job_key(url):
                 raise RuntimeError(
                     "Indeed job listing was not found or has expired (or returned no job description)."
+                )
+            if glassdoor_scraper.extract_listing_id(url):
+                raise RuntimeError(
+                    "Glassdoor job listing was not found or has expired (or returned no job description)."
                 )
 
             resp = httpx.get(url, follow_redirects=True, timeout=15,
@@ -151,9 +158,17 @@ INTAKE_HANDLERS: dict[str, IntakeHandler] = {
 }
 
 
-def process_intake(source: str, raw_input: str) -> dict:
+def process_intake(source: str, raw_input: str, user_id: str = "") -> dict:
     """Process input through the appropriate handler."""
     handler = INTAKE_HANDLERS.get(source, INTAKE_HANDLERS["manual_paste"])
+    if source == "url_scrape" and isinstance(handler, URLScrapeHandler):
+        gd_cookie = ""
+        if user_id and glassdoor_scraper.is_glassdoor_url(raw_input):
+            try:
+                gd_cookie = storage.load_config(user_id).glassdoor_cookie
+            except Exception:
+                gd_cookie = ""
+        return handler.parse(raw_input, glassdoor_cookie=gd_cookie)
     return handler.parse(raw_input)
 
 
