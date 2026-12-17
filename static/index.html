@@ -246,11 +246,12 @@ input,textarea,select{background:var(--surface2);border:1px solid var(--border);
       <div class="form-group"><label>Job Boards</label>
         <div class="flex gap-8" style="flex-wrap:wrap;margin-top:4px">
           <label style="display:inline-flex;align-items:center;gap:4px;font-size:13px"><input type="checkbox" id="site-indeed" checked style="width:auto"> Indeed</label>
-          <label style="display:inline-flex;align-items:center;gap:4px;font-size:13px"><input type="checkbox" id="site-linkedin" checked style="width:auto"> LinkedIn</label>
-          <label style="display:inline-flex;align-items:center;gap:4px;font-size:13px"><input type="checkbox" id="site-google" checked style="width:auto"> Google</label>
+          <label style="display:inline-flex;align-items:center;gap:4px;font-size:13px;color:var(--text-dim)" title="LinkedIn may return incomplete results or temporarily limit searches."><input type="checkbox" id="site-linkedin" style="width:auto" aria-describedby="search-board-availability"> LinkedIn (limited)</label>
+          <label style="display:inline-flex;align-items:center;gap:4px;font-size:13px;color:var(--text-dim)" title="Google is currently unreliable for automated job searches."><input type="checkbox" id="site-google" style="width:auto" aria-describedby="search-board-availability"> Google (unreliable)</label>
           <label style="display:inline-flex;align-items:center;gap:4px;font-size:13px"><input type="checkbox" id="site-glassdoor" style="width:auto"> Glassdoor</label>
-          <label style="display:inline-flex;align-items:center;gap:4px;font-size:13px"><input type="checkbox" id="site-zip" style="width:auto"> ZipRecruiter</label>
+          <label style="display:inline-flex;align-items:center;gap:4px;font-size:13px;color:var(--text-dim)" title="ZipRecruiter is currently unreliable for automated job searches."><input type="checkbox" id="site-zip" style="width:auto" aria-describedby="search-board-availability"> ZipRecruiter (unreliable)</label>
         </div>
+        <div id="search-board-availability" style="font-size:11px;color:var(--text-dim);margin-top:4px">Muted boards are off by default because searches may be incomplete or temporarily blocked. You can still select them manually.</div>
       </div>
       <div class="form-group">
         <label>Company Career Sites</label>
