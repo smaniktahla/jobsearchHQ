@@ -255,3 +255,6 @@ def test_sso_ui_files_wire_multi_provider_buttons():
     index_html = (root / "index.html").read_text()
     assert "sso-open-signup" in index_html and "sso-google-enabled" in index_html
     assert "sso-microsoft-enabled" in index_html and "sso-github-enabled" in index_html
+    assert "https://console.cloud.google.com/apis/credentials" in index_html
+    assert "https://portal.azure.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade" in index_html
+    assert "https://github.com/settings/applications/new" in index_html
