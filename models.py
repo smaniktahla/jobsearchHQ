@@ -676,6 +676,10 @@ class AppConfig(BaseModel):
     glassdoor_cookie: str = ""
     glassdoor_cookie_updated_at: str = ""
     glassdoor_connector_token_hash: str = ""
+    # --- Per-user daily AI quotas (admin-controlled; 0 = unlimited) ---
+    daily_score_limit: int = 0
+    daily_resume_limit: int = 0
+    daily_cover_letter_limit: int = 0
     # --- AI Provider ---
     # fast_provider: scoring, metadata, research (cheap/free tasks)
     # strong_provider: resumes, cover letters, LinkedIn messages (quality tasks)

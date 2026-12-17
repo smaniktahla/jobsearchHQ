@@ -30,6 +30,7 @@ import ai_router
 import auto_approve
 import rejection_intake
 import backfill
+import quotas
 import research_batch
 from models import AppConfig, JobStatus
 
@@ -450,6 +451,10 @@ def run_daily_pipeline(user_id: str) -> dict:
                 logger.info(
                     f"[{user_id}] Scored: {job.company} - {job.title} → {score_result.total}/10"
                 )
+            except quotas.QuotaExceededError as e:
+                logger.info(f"[{user_id}] Stopping auto-scoring: {e}")
+                run_log["errors"].append(str(e))
+                break
             except Exception as e:
                 logger.error(f"[{user_id}] Scoring failed for {job_id}: {e}", exc_info=True)
                 job_label = f"{job.company} - {job.title}" if job else job_id
@@ -459,8 +464,12 @@ def run_daily_pipeline(user_id: str) -> dict:
     if config.auto_generate_above_threshold and all_created_ids:
         threshold = config.auto_generate_threshold
         logger.info(f"[{user_id}] Auto-generating for jobs scoring >= {threshold}...")
+        resume_capped = False
+        letter_capped = False
 
         for job_id in all_created_ids:
+            if resume_capped and letter_capped:
+                break
             job = None
             try:
                 job = storage.load_job(user_id, job_id)
@@ -470,34 +479,44 @@ def run_daily_pipeline(user_id: str) -> dict:
                     continue
 
                 # Generate tailored resume
-                try:
-                    resume_text = scoring.generate_tailored_resume(job, user_id)
-                    job.tailored_resume = resume_text
-                    docx_path = docx_builder.generate_resume_docx(
-                        resume_text, job.id, user_id, job.company, job.title
-                    )
-                    job.tailored_resume_docx = docx_path
-                    storage.save_job(user_id, job)
-                    logger.info(
-                        f"[{user_id}] Generated resume for: {job.company} - {job.title}"
-                    )
-                except Exception as e:
-                    logger.error(f"[{user_id}] Resume generation failed for {job_id}: {e}")
-                    run_log["errors"].append(f"Resume {job_id}: {str(e)}")
+                if not resume_capped:
+                    try:
+                        resume_text = scoring.generate_tailored_resume(job, user_id)
+                        job.tailored_resume = resume_text
+                        docx_path = docx_builder.generate_resume_docx(
+                            resume_text, job.id, user_id, job.company, job.title
+                        )
+                        job.tailored_resume_docx = docx_path
+                        storage.save_job(user_id, job)
+                        logger.info(
+                            f"[{user_id}] Generated resume for: {job.company} - {job.title}"
+                        )
+                    except quotas.QuotaExceededError as e:
+                        logger.info(f"[{user_id}] Pausing auto-resume generation: {e}")
+                        run_log["errors"].append(str(e))
+                        resume_capped = True
+                    except Exception as e:
+                        logger.error(f"[{user_id}] Resume generation failed for {job_id}: {e}")
+                        run_log["errors"].append(f"Resume {job_id}: {str(e)}")
 
                 # Generate cover letters
-                try:
-                    letters = scoring.generate_cover_letters(job, user_id)
-                    job.cover_letters = letters
-                    # Render the .docx files too: text alone isn't downloadable, so JobPilot would 404.
-                    docx_builder.render_cover_letter_files(job, user_id, config)
-                    storage.save_job(user_id, job)
-                    logger.info(
-                        f"[{user_id}] Generated cover letters for: {job.company} - {job.title}"
-                    )
-                except Exception as e:
-                    logger.error(f"[{user_id}] Cover letter gen failed for {job_id}: {e}")
-                    run_log["errors"].append(f"Cover letter {job_id}: {str(e)}")
+                if not letter_capped:
+                    try:
+                        letters = scoring.generate_cover_letters(job, user_id)
+                        job.cover_letters = letters
+                        # Render the .docx files too: text alone isn't downloadable, so JobPilot would 404.
+                        docx_builder.render_cover_letter_files(job, user_id, config)
+                        storage.save_job(user_id, job)
+                        logger.info(
+                            f"[{user_id}] Generated cover letters for: {job.company} - {job.title}"
+                        )
+                    except quotas.QuotaExceededError as e:
+                        logger.info(f"[{user_id}] Pausing auto-cover-letter generation: {e}")
+                        run_log["errors"].append(str(e))
+                        letter_capped = True
+                    except Exception as e:
+                        logger.error(f"[{user_id}] Cover letter gen failed for {job_id}: {e}")
+                        run_log["errors"].append(f"Cover letter {job_id}: {str(e)}")
 
                 run_log["generated"].append({
                     "id": job_id,

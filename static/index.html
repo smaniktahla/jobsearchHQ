@@ -1086,6 +1086,10 @@ input,textarea,select{background:var(--surface2);border:1px solid var(--border);
       Manage users and single sign-on on the <a href="#" onclick="showSettingsPage('admin');return false" style="color:var(--accent)">Admin</a> page.
     </div>
   </div>
+  <div class="card mb-16" id="acct-usage-card" style="display:none">
+    <div class="card-header">Daily AI Usage &amp; Limits</div>
+    <div id="acct-usage-body" class="mt-8" style="font-size:13px;color:var(--text-dim)"></div>
+  </div>
   <!-- Password (local accounts) -->
   <div class="card mb-16" id="pw-card" style="display:none">
     <div class="card-header">Change Password</div>
@@ -1127,6 +1131,29 @@ input,textarea,select{background:var(--surface2);border:1px solid var(--border);
       <button class="btn btn-ghost btn-sm" onclick="sendInvite()">Send invite</button>
     </div>
     <span id="invites-status" class="text-sm" style="display:block;margin-top:8px"></span>
+  </div>
+  <!-- New-User Defaults & Daily Limits (admin) -->
+  <div class="card mb-16" id="new-user-defaults-card" style="display:none">
+    <div class="card-header">New-User Defaults &amp; Daily Limits</div>
+    <p class="text-sm" style="color:var(--text-dim);margin:8px 0 12px">Automatically pre-configure newly invited and newly signed-up accounts with a shared local AI model and daily usage caps, so testers can try JSHQ right away without creating API keys.</p>
+    <div style="padding:10px 12px;border-radius:8px;background:var(--surface2);border:1px solid var(--border);margin-bottom:14px">
+      <label style="display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:600">
+        <input type="checkbox" id="nud-ai-enabled" style="width:auto"> Pre-configure AI provider for new &amp; invited users
+      </label>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:10px">
+        <div class="form-group"><label>Fast provider (scoring)</label><select id="nud-fast-provider"><option value="ollama">Local (Ollama / OpenAI-compatible)</option><option value="gemini">Google Gemini</option><option value="openai">OpenAI</option><option value="anthropic">Anthropic</option></select></div>
+        <div class="form-group"><label>Strong provider (resumes &amp; letters)</label><select id="nud-strong-provider"><option value="ollama">Local (Ollama / OpenAI-compatible)</option><option value="gemini">Google Gemini</option><option value="openai">OpenAI</option><option value="anthropic">Anthropic</option></select></div>
+        <div class="form-group"><label>Local AI Server URL</label><input type="url" id="nud-ollama-url" placeholder="http://ollama-host:11434"></div>
+        <div class="form-group"><label>Local AI Model</label><input type="text" id="nud-ollama-model" placeholder="e.g. local model tag"></div>
+      </div>
+    </div>
+    <div style="font-size:13px;font-weight:600;margin-bottom:6px">Daily caps for new accounts <span style="font-weight:400;color:var(--text-dim)">(0 = unlimited, resets daily)</span></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px">
+      <div class="form-group"><label>Scores &amp; auto-scoring / day</label><input type="number" id="nud-score-limit" min="0" max="10000" value="0"></div>
+      <div class="form-group"><label>Tailored resumes / day</label><input type="number" id="nud-resume-limit" min="0" max="10000" value="0"></div>
+      <div class="form-group"><label>Cover letters / day</label><input type="number" id="nud-letter-limit" min="0" max="10000" value="0"></div>
+    </div>
+    <button type="button" class="btn btn-primary btn-sm" onclick="saveNewUserDefaults()">Save New-User Defaults</button><span id="nud-status" class="text-sm" style="margin-left:8px"></span>
   </div>
   <!-- SSO (admin, optional) -->
   <div class="card mb-16" id="sso-card" style="display:none">
@@ -2109,10 +2136,85 @@ async function changeOwnPassword(){
     window.location.assign('/auth/login')}
   catch(e){setStatus('pw-status',e.message,false)}
 }
+function _fmtQuotaSummary(u){
+  if(!u)return '';
+  const fmt=(label,obj)=>obj.limit>0?`${label}: ${obj.used}/${obj.limit}`:`${label}: ${obj.used}/∞`;
+  return `${fmt('Scores',u.scores)} · ${fmt('Resumes',u.resumes)} · ${fmt('Letters',u.cover_letters)}`;
+}
+async function loadAccountUsage(){
+  const card=document.getElementById('acct-usage-card');
+  const body=document.getElementById('acct-usage-body');
+  if(!card||!body)return;
+  try{
+    const u=await api('/api/config/usage');
+    if(u&&u.has_any_limit){
+      card.style.display='block';
+      body.textContent=`Today (${u.date}): ${_fmtQuotaSummary(u)} · Resets daily.`;
+    }else{
+      card.style.display='none';
+    }
+  }catch(e){}
+}
+async function loadNewUserDefaults(){
+  const d=await api('/api/admin/new-user-defaults').catch(()=>null);if(!d)return;
+  document.getElementById('nud-ai-enabled').checked=!!d.ai_enabled;
+  document.getElementById('nud-fast-provider').value=d.fast_provider||'ollama';
+  document.getElementById('nud-strong-provider').value=d.strong_provider||'ollama';
+  document.getElementById('nud-ollama-url').value=d.ollama_url||'';
+  document.getElementById('nud-ollama-model').value=d.ollama_model||'';
+  document.getElementById('nud-score-limit').value=d.daily_score_limit||0;
+  document.getElementById('nud-resume-limit').value=d.daily_resume_limit||0;
+  document.getElementById('nud-letter-limit').value=d.daily_cover_letter_limit||0;
+}
+async function saveNewUserDefaults(){
+  const n=id=>Math.max(0,parseInt(document.getElementById(id).value,10)||0);
+  try{
+    await api('/api/admin/new-user-defaults',{method:'PUT',body:{
+      ai_enabled:document.getElementById('nud-ai-enabled').checked,
+      fast_provider:document.getElementById('nud-fast-provider').value,
+      strong_provider:document.getElementById('nud-strong-provider').value,
+      ollama_url:document.getElementById('nud-ollama-url').value.trim(),
+      ollama_model:document.getElementById('nud-ollama-model').value.trim(),
+      daily_score_limit:n('nud-score-limit'),
+      daily_resume_limit:n('nud-resume-limit'),
+      daily_cover_letter_limit:n('nud-letter-limit'),
+    }});
+    setStatus('nud-status','New-user defaults saved ✓',true);
+  }catch(e){setStatus('nud-status',e.message,false)}
+}
 async function loadUsers(){
   const users=await api('/api/admin/users').catch(()=>[]);
   const me=(window._currentUser||{}).id;
-  document.getElementById('users-list').innerHTML=users.map(u=>`<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid var(--border)"><span>${esc(u.name)} <span style="color:var(--text-dim)">&lt;${esc(u.email)}&gt;</span></span>${u.id===me?'<span style="color:var(--text-dim);font-size:11px">you</span>':`<span><button class="btn btn-ghost btn-sm" onclick="resetUserPassword('${u.id}')">Reset password</button> <button class="btn btn-ghost btn-sm" onclick="deleteUser('${u.id}')">Delete</button></span>`}</div>`).join('')||'<span style="color:var(--text-dim)">No local users</span>';
+  document.getElementById('users-list').innerHTML=users.map(u=>{
+    const us=u.usage||{scores:{used:0,limit:0},resumes:{used:0,limit:0},cover_letters:{used:0,limit:0}};
+    const qline=`<div style="font-size:11px;color:var(--text-dim);margin-top:2px">${esc(_fmtQuotaSummary(us))}</div>`;
+    const actions=u.id===me
+      ?'<span style="color:var(--text-dim);font-size:11px">you</span>'
+      :`<span style="display:flex;gap:4px;flex-wrap:wrap"><button class="btn btn-ghost btn-sm" onclick="editUserLimits('${u.id}',${us.scores.limit},${us.resumes.limit},${us.cover_letters.limit})">Limits</button><button class="btn btn-ghost btn-sm" onclick="applyDefaultsToUser('${u.id}')">Apply defaults</button><button class="btn btn-ghost btn-sm" onclick="resetUserPassword('${u.id}')">Reset password</button><button class="btn btn-ghost btn-sm" onclick="deleteUser('${u.id}')">Delete</button></span>`;
+    return `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--border)"><div><span>${esc(u.name)} <span style="color:var(--text-dim)">&lt;${esc(u.email)}&gt;</span></span>${qline}</div>${actions}</div>`;
+  }).join('')||'<span style="color:var(--text-dim)">No local users</span>';
+}
+async function editUserLimits(id,curS,curR,curC){
+  const s=prompt('Daily score / auto-score limit (0 = unlimited):',String(curS||0));if(s===null)return;
+  const r=prompt('Daily tailored resume limit (0 = unlimited):',String(curR||0));if(r===null)return;
+  const c=prompt('Daily cover letter limit (0 = unlimited):',String(curC||0));if(c===null)return;
+  try{
+    await api('/api/admin/users/'+id+'/limits',{method:'PUT',body:{
+      daily_score_limit:Math.max(0,parseInt(s,10)||0),
+      daily_resume_limit:Math.max(0,parseInt(r,10)||0),
+      daily_cover_letter_limit:Math.max(0,parseInt(c,10)||0),
+    }});
+    setStatus('users-status','Daily limits updated',true);
+    loadUsers();
+  }catch(e){setStatus('users-status',e.message,false)}
+}
+async function applyDefaultsToUser(id){
+  if(!confirm('Apply the configured New-User AI provider and daily limits to this account?'))return;
+  try{
+    await api('/api/admin/users/'+id+'/apply-defaults',{method:'POST'});
+    setStatus('users-status','Defaults applied to user',true);
+    loadUsers();
+  }catch(e){setStatus('users-status',e.message,false)}
 }
 async function addUser(){
   try{await api('/api/admin/users',{method:'POST',body:{name:document.getElementById('nu-name').value,email:document.getElementById('nu-email').value,password:document.getElementById('nu-pass').value}});
@@ -2272,10 +2374,11 @@ async function loadSettings(){
     if(idEl) idEl.textContent=u.id||'—';
     if(noteEl) noteEl.style.display=u.is_admin?'block':'none';
     document.getElementById('pw-card').style.display=u.local?'block':'none';
-    ['users-card','sso-card'].forEach(id=>document.getElementById(id).style.display=u.is_admin?'block':'none');
+    ['users-card','new-user-defaults-card','sso-card'].forEach(id=>document.getElementById(id).style.display=u.is_admin?'block':'none');
     document.getElementById('sx-nav-admin').style.display=u.is_admin?'':'none';
     if(!u.is_admin&&_sxPage==='admin')showSettingsPage('profile');
-    if(u.is_admin){loadUsers();loadInvites();loadOidc();}
+    if(u.is_admin){loadUsers();loadInvites();loadNewUserDefaults();loadOidc();}
+    loadAccountUsage();
   }
 
   loadProfile();

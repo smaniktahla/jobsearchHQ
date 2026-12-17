@@ -18,6 +18,7 @@ from models import Job, ScoreBreakdown, CoverLetter, MarketLane, AppConfig
 import lanes
 import storage
 import ai_router
+import quotas
 import writing_samples
 
 logger = logging.getLogger(__name__)
@@ -235,27 +236,28 @@ No markdown. No explanation. No extra keys. ONLY the JSON object.""".replace("{l
     # Always route through ai_router — handles anthropic/gemini/openai/ollama
     provider = getattr(config, "fast_provider", "unknown")
     logger.info(f"Scoring job '{job.title}' at '{job.company}' via {provider}")
-    raw = ai_router.chat(system, user_msg, "fast", config, max_tokens=5000)
+    with quotas.use_quota(user_id, "scores"):
+        raw = ai_router.chat(system, user_msg, "fast", config, max_tokens=5000)
 
-    logger.debug(f"Raw scoring response ({len(raw)} chars): {raw[:300]}...")
-    raw = clean_json_response(raw)
-
-    try:
-        data = json.loads(raw)
-        logger.info(f"Parsed scoring JSON OK: skills={data.get('skills_match')}, scope={data.get('scope_impact')}, pay={data.get('pay_alignment')}")
-    except json.JSONDecodeError as e:
-        # Grammar-constrained retry — much slower on Ollama (esp. under GPU
-        # contention) than free decoding, so only pay that cost when the fast
-        # unconstrained call actually produced broken JSON, not on every call.
-        logger.warning(f"Failed to parse scoring JSON, retrying with json_mode: {e}\nRaw: {raw[:1500]}")
-        raw = ai_router.chat(system, user_msg, "fast", config, max_tokens=5000, json_mode=True)
+        logger.debug(f"Raw scoring response ({len(raw)} chars): {raw[:300]}...")
         raw = clean_json_response(raw)
+
         try:
             data = json.loads(raw)
-            logger.info(f"Parsed scoring JSON OK on json_mode retry: skills={data.get('skills_match')}, scope={data.get('scope_impact')}, pay={data.get('pay_alignment')}")
-        except json.JSONDecodeError as e2:
-            logger.error(f"Failed to parse scoring JSON even with json_mode: {e2}\nRaw: {raw[:1500]}")
-            raise RuntimeError(f"Failed to parse scoring response: {raw[:1500]}") from e2
+            logger.info(f"Parsed scoring JSON OK: skills={data.get('skills_match')}, scope={data.get('scope_impact')}, pay={data.get('pay_alignment')}")
+        except json.JSONDecodeError as e:
+            # Grammar-constrained retry — much slower on Ollama (esp. under GPU
+            # contention) than free decoding, so only pay that cost when the fast
+            # unconstrained call actually produced broken JSON, not on every call.
+            logger.warning(f"Failed to parse scoring JSON, retrying with json_mode: {e}\nRaw: {raw[:1500]}")
+            raw = ai_router.chat(system, user_msg, "fast", config, max_tokens=5000, json_mode=True)
+            raw = clean_json_response(raw)
+            try:
+                data = json.loads(raw)
+                logger.info(f"Parsed scoring JSON OK on json_mode retry: skills={data.get('skills_match')}, scope={data.get('scope_impact')}, pay={data.get('pay_alignment')}")
+            except json.JSONDecodeError as e2:
+                logger.error(f"Failed to parse scoring JSON even with json_mode: {e2}\nRaw: {raw[:1500]}")
+                raise RuntimeError(f"Failed to parse scoring response: {raw[:1500]}") from e2
 
     sm = safe_int(data.get("skills_match"), 0)
     si = safe_int(data.get("scope_impact"), 0)
@@ -424,16 +426,17 @@ Overall: {job.score.raw_analysis}"""
     }
 
     letters = []
-    for variant, instruction in styles.items():
-        user_msg = f"Job Description:\n{job.raw_jd}\n\nCompany: {job.company}\nTitle: {job.title}\n\nStyle: {instruction}"
+    with quotas.use_quota(user_id, "cover_letters"):
+        for variant, instruction in styles.items():
+            user_msg = f"Job Description:\n{job.raw_jd}\n\nCompany: {job.company}\nTitle: {job.title}\n\nStyle: {instruction}"
 
-        text = ai_router.chat(system, user_msg, "strong", config, max_tokens=1500)
+            text = ai_router.chat(system, user_msg, "strong", config, max_tokens=1500)
 
-        letters.append(CoverLetter(
-            job_id=job.id,
-            variant=variant,
-            content=text,
-        ))
+            letters.append(CoverLetter(
+                job_id=job.id,
+                variant=variant,
+                content=text,
+            ))
 
     return letters
 
@@ -537,7 +540,8 @@ Overall: {job.score.raw_analysis}"""
 
     user_msg = f"Tailor my resume for this job:\n\nCompany: {job.company}\nTitle: {job.title}\n\nJob Description:\n{job.raw_jd}"
 
-    return ai_router.chat(system, user_msg, "strong", config, max_tokens=16000)
+    with quotas.use_quota(user_id, "resumes"):
+        return ai_router.chat(system, user_msg, "strong", config, max_tokens=16000)
 
 
 # ── LinkedIn message generation ────────────────────────────────────────────────
