@@ -4,3 +4,6 @@ data
 # Author: Codex
 .env*
 .git
+backup*
+**/*.bak*
+**/*.pre-*
