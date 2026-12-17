@@ -88,6 +88,8 @@ from intake import process_intake
 import jd_cleanup
 import job_liveness
 import resume_extraction
+import inbox_api
+import inbox_store
 
 from network.api import router as network_router
 from feedback import router as feedback_router
@@ -115,6 +117,7 @@ logging.getLogger("uvicorn.access").addFilter(_RedactInviteAccess())
 app.add_middleware(GZipMiddleware, minimum_size=1024)
 app.include_router(network_router)
 app.include_router(feedback_router)
+app.include_router(inbox_api.router)
 
 
 # ── Lifecycle ──────────────────────────────────────────────────────────────────
@@ -124,6 +127,8 @@ def on_startup():
     storage.ensure_dirs()
     docx_builder.ensure_dirs()
     scheduler.start_scheduler()
+    if inbox_store.enabled():
+        scheduler.get_scheduler().add_job(inbox_store.work_once, "interval", seconds=3, id="job_inbox", replace_existing=True, max_instances=1)
 
 
 @app.on_event("shutdown")
@@ -379,6 +384,7 @@ def admin_delete_user(user_id: str, user: User = Depends(get_current_user)):
         raise HTTPException(400, "You can't delete your own account")
     if not local_users.delete_user(user_id):
         raise HTTPException(404, "User not found")
+    inbox_store.forget(user_id)
     return {"ok": True}
 
 
@@ -932,21 +938,13 @@ def create_job(data: JobCreate, user: User = Depends(get_current_user)):
         url=data.url, source=data.source, pay_range=data.pay_range,
         notes=data.notes, intake_source=IntakeSource.MANUAL_PASTE,
     )
-    existing = _existing_duplicate(user.id, job)
-    if existing:
-        return existing
-    storage.save_job(user.id, job)
-    return enrich_job(job)
+    return _save_intake_job(user.id, job)
 
 
-def _existing_duplicate(user_id: str, job: Job) -> dict | None:
-    """Manual intake: if this posting is already tracked (active or archived), return that job, marked
-    duplicate=True, instead of creating a second copy that could be applied to twice."""
-    match = storage.find_in_dedup_index(storage.load_intake_dedup_index(user_id), job.title, job.company, job.url,
-                                        require_complete_title=True, ats_url=job.ats_url, requisition_id=job.requisition_id)
-    existing = storage.load_job(user_id, match["id"]) if match else None
+def _save_intake_job(user_id: str, job: Job) -> dict:
+    existing = storage.insert_or_existing(user_id, job)
     if not existing:
-        return None
+        return enrich_job(job)
     d = enrich_job(existing)
     d["duplicate"] = True
     return d
@@ -987,11 +985,7 @@ def intake_job(
         raise HTTPException(400, "No input provided")
     job = _build_intake_job(source, process_intake(source, raw_input, user_id=user.id))
     _extract_intake_metadata(job, user.id)
-    existing = _existing_duplicate(user.id, job)
-    if existing:
-        return existing
-    storage.save_job(user.id, job)
-    return enrich_job(job)
+    return _save_intake_job(user.id, job)
 
 
 class AgentIntake(BaseModel):
@@ -1037,7 +1031,8 @@ def agent_intake(data: AgentIntake, admin_id: str = agent_scope("management")):
 
     with _agent_intake_lock:
         index = storage.load_intake_dedup_index(admin_id)
-        candidate = Job(title=title, company=company, url=url, intake_fingerprint=fingerprint)
+        candidate = Job(title=title, company=company, url=url, intake_fingerprint=fingerprint,
+                        requisition_id=requisition_id, ats_url=(data.apply_url or "").strip())
         duplicate = _agent_intake_duplicate(admin_id, index, candidate)
         if duplicate:
             return duplicate
@@ -1056,15 +1051,14 @@ def agent_intake(data: AgentIntake, admin_id: str = agent_scope("management")):
             return duplicate
         if job.raw_jd:
             _extract_intake_metadata(job, admin_id, initialize_config=False)
-        duplicate = _agent_intake_duplicate(admin_id, storage.load_intake_dedup_index(admin_id), job)
-        if duplicate:
-            return duplicate
-
         job.agent_log.append(AgentEvent(
             event_type=AgentEventType.INTAKE, success=True,
             notes=f"intake via agent api ({data.origin})",
         ))
-        storage.save_job(admin_id, job)
+        existing = storage.insert_or_existing(admin_id, job)
+        if existing:
+            return {"created": False, "id": existing.id, "reason": "duplicate",
+                    "status": existing.status, "review_status": existing.review_status}
         return {"created": True, "id": job.id}
 
 
@@ -1144,7 +1138,7 @@ def _run_score_all(user_id: str):
     jobs = storage.load_all_jobs(user_id)
     to_score = [
         j for j in jobs
-        if j.raw_jd.strip() and len(j.raw_jd) >= 200
+        if not j.inbox_import_key and j.raw_jd.strip() and len(j.raw_jd) >= 200
         and (j.status == JobStatus.NEW or (j.score is not None and j.score.total == 0))
     ]
     _score_task.update(running=True, user_id=user_id, total=len(to_score),
@@ -1673,6 +1667,7 @@ def paste_job_description(job_id: str, data: PasteJDRequest, user: User = Depend
         raise HTTPException(400, "No job description text provided")
 
     job.raw_jd = raw_jd
+    job.description_kind = "full"
     job.intake_source = IntakeSource.MANUAL_PASTE
     _extract_intake_metadata(job, user.id, initialize_config=False)
     job.updated_at = datetime.now(timezone.utc).isoformat()

@@ -1,0 +1,28 @@
+MIME-Version: 1.0
+Content-Type: multipart/alternative; boundary="fixture-alt"
+Subject: Daily alert
+X-Fixture-Origin: Synthetic
+
+--fixture-alt
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 8bit
+
+Title: Buyer
+Company: North Demo
+https://www.linkedin.com/jobs/view/101
+
+Title: Analyste
+Company: Équipe Démo
+https://www.linkedin.com/jobs/view/102
+
+--fixture-alt
+Content-Type: text/html; charset="utf-8"
+Content-Transfer-Encoding: quoted-printable
+MIME-Version: 1.0
+
+<h2>Recommended jobs</h2><table><tr><td><a href=3D"https://www.linkedin.com/j=
+obs/view/buyer-101/">Buyer</a><p>North Demo</p><p>Chicago</p></td></tr><tr><t=
+d><a href=3D"https://www.linkedin.com/jobs/view/102">Analyste</a><p>=C3=89qui=
+pe D=C3=A9mo</p><p>Montr=C3=A9al</p></td></tr></table>
+
+--fixture-alt--

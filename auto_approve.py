@@ -20,7 +20,7 @@ def is_eligible(job, threshold: int) -> bool:
     """Pending and at/above threshold, and would be ready_to_apply once approved (same document,
     URL, posting and status checks), so auto-approve never greenlights a job the queue would refuse."""
     # Jobs from additional pipelines always need a deliberate, per-job approval.
-    if job.search_pipeline_id:
+    if job.search_pipeline_id or job.inbox_import_key:
         return False
     if job.effective_total is None or job.effective_total < threshold:
         return False
