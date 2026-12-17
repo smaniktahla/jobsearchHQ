@@ -1415,6 +1415,22 @@ function addCompanySiteFromJobUrl(){
   const line=label?`${label} | ${url}`:url;
   el.value=[el.value.trim(),line].filter(Boolean).join('\n');
 }
+function boardResultSummary(imported,skipped){
+  let duplicates=0,workMode=0,jobType=0,other=0;
+  for(const row of skipped){
+    const reason=row.reason||'';
+    if(reason==='duplicate')duplicates++;
+    else if(reason.startsWith('work mode:'))workMode++;
+    else if(reason==='job type mismatch')jobType++;
+    else other++;
+  }
+  const parts=[`${imported} imported`];
+  if(duplicates)parts.push(`${duplicates} duplicate${duplicates===1?'':'s'}`);
+  if(workMode)parts.push(`${workMode} filtered out by work arrangement`);
+  if(jobType)parts.push(`${jobType} filtered out by job type`);
+  if(other)parts.push(`${other} skipped`);
+  return parts.join(', ');
+}
 function updateBoardStatus(statuses){
   const el=document.getElementById('board-status');
   el.style.display='block';
@@ -1422,7 +1438,7 @@ function updateBoardStatus(statuses){
     const icon=s.status==='done'?'✓':s.status==='error'?'✕':s.status==='cancelled'?'■':s.status==='searching'?'<span class="spinner"></span>':'⏳';
     const color=s.status==='done'?(s.note&&!s.created?'var(--yellow)':'var(--green)'):s.status==='error'?'var(--red)':s.status==='searching'?'var(--accent)':'var(--text-dim)';
     const note=s.note?`<div style="margin-top:2px;white-space:normal;max-width:260px">${esc(String(s.note).slice(0,140))}</div>`:'';
-    const detail=(s.status==='done'?`${s.created} found`+(s.skipped?`, ${s.skipped} dupes`:''):s.status==='error'?'failed':s.status==='cancelled'?`stopped${s.created?' · '+s.created+' imported':''}`:s.status==='searching'?'searching...':'queued')+(s.time?'':'');
+    const detail=s.status==='done'?s.summary:s.status==='error'?'failed':s.status==='cancelled'?`stopped${s.created?' · '+s.created+' imported':''}`:s.status==='searching'?'searching...':'queued';
     return`<div style="background:var(--surface);border:1px solid var(--border);border-radius:6px;padding:8px 14px;min-width:140px"><div style="color:${color};font-weight:600;font-size:13px">${icon} ${BOARD_LABELS[board]||board}</div><div class="text-dim" style="font-size:11px">${detail}${s.time?' · '+s.time:''}${note}</div></div>`;
   }).join('')}</div>`;
 }
@@ -1461,8 +1477,8 @@ async function runSearch(){
   lastSearchResults=[];
   document.getElementById('search-results-section').style.display='none';
   const statuses={};
-  sites.forEach(s=>statuses[s]={status:'queued',created:0,skipped:0,time:''});
-  if(companySites.length)statuses.company_site={status:'queued',created:0,skipped:0,time:''};
+  sites.forEach(s=>statuses[s]={status:'queued',created:0,time:''});
+  if(companySites.length)statuses.company_site={status:'queued',created:0,time:''};
   updateBoardStatus(statuses);
   const baseParams={
     search_term:term,
@@ -1489,7 +1505,7 @@ let _searchTasks=[],_searchStopped=false;
 // Each board runs as a background task on the server; we poll short status requests, so a slow
 // board can't be cut off by a proxy timeout, and Stop can cancel it.
 async function runBoardTask(key,body,statuses){
-  statuses[key]={status:'searching',created:0,skipped:0,time:'',note:''};
+  statuses[key]={status:'searching',created:0,time:'',note:''};
   updateBoardStatus(statuses);
   const start=Date.now(),secs=()=>((Date.now()-start)/1000).toFixed(1)+'s';
   try{
@@ -1505,12 +1521,12 @@ async function runBoardTask(key,body,statuses){
       const res=st.result||{},created=res.created||[],skipped=res.skipped||[];
       lastSearchResults.push(...created);
       const reason=(st.error||(res.errors&&res.errors[0]&&res.errors[0].error)||'');
-      statuses[key]={status:st.state==='cancelled'?'cancelled':st.state==='error'?'error':'done',created:created.length,skipped:skipped.length,time:secs(),note:reason};
+      statuses[key]={status:st.state==='cancelled'?'cancelled':st.state==='error'?'error':'done',created:created.length,summary:boardResultSummary(created.length,skipped),time:secs(),note:reason};
       if(created.length)renderSearchResults();
       break;
     }
   }catch(e){
-    statuses[key]={status:'error',created:0,skipped:0,time:secs(),note:e.message||'request failed'};
+    statuses[key]={status:'error',created:0,time:secs(),note:e.message||'request failed'};
   }
   updateBoardStatus(statuses);
 }
