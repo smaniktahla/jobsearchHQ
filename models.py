@@ -566,6 +566,12 @@ class AppConfig(BaseModel):
     # Scoring targets, per resume lane (see lanes.py). 0 = not set. New accounts
     # start with no personal data at all (see storage.load_config).
     resume_lane_pay: dict[str, LanePayTarget] = {}
+    # "experienced" (default): scope_impact judges fit against the candidate's full-time
+    # work history as usual. "student_intern": the candidate is a student/early-career
+    # candidate targeting internships and entry-level roles, so scoring.py tells the
+    # model that level IS the ideal match instead of inferring "too junior" from a thin
+    # or education-only work history.
+    candidate_stage: str = "experienced"
     # False only for accounts that have not finished the first-login setup wizard.
     # Existing config files predate the field, so they default to "done".
     onboarding_completed: bool = True
