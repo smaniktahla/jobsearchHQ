@@ -137,6 +137,19 @@ input,textarea,select{background:var(--surface2);border:1px solid var(--border);
 @media print{.help-drawer,.help-backdrop,.nav-item-help{display:none !important}body.help-open .main{margin-right:0}}
 .logo img{vertical-align:middle;margin-right:6px;border-radius:6px}
 </style>
+<style>
+[data-inbox-entry][hidden]{display:none}
+#view-inbox{max-width:880px;overflow-wrap:anywhere}
+#view-inbox .ib-row{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:10px 0}
+#view-inbox .ib-stack{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+#view-inbox .ib-row>*{max-width:100%;min-width:0}
+#view-inbox input[type=checkbox]{width:auto;margin-right:8px}
+#view-inbox p{line-height:1.55;margin:10px 0}
+#view-inbox summary{cursor:pointer;font-weight:600;padding:6px 0}
+#view-inbox pre{white-space:pre-wrap;max-height:220px;overflow:auto;font:inherit}
+#view-inbox .ib-status{color:var(--accent);font-weight:600;text-transform:capitalize}
+#view-inbox .ib-item{border-top:1px solid var(--border);padding:12px 0}
+</style>
 </head>
 <body>
 <div class="mobile-topbar">
@@ -168,6 +181,7 @@ input,textarea,select{background:var(--surface2);border:1px solid var(--border);
   <div class="logo"><img src="/static/logo.png" alt="" width="32" height="32"> Job Search HQ</div>
   <div class="nav-item active" data-view="dashboard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>Dashboard</div>
   <div class="nav-item" data-view="add"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>Add Job</div>
+  <button class="nav-item" data-inbox-entry data-view="inbox" hidden style="font-family:inherit;background-color:transparent;border:0;width:100%"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m2 5 10 8 10-8"/></svg>Job Inbox</button>
   <div class="nav-item" data-view="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>Search Boards</div>
   <div class="nav-item" data-view="tracker"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>Tracker<span id="nav-tracker-count" class="nav-badge" style="display:none;background:var(--surface2);color:var(--text-dim)"></span><span id="nav-followup-badge" class="nav-badge" style="display:none"></span></div>
   <div class="nav-item" data-view="followups"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>Follow-Ups<span id="nav-followup-badge2" class="nav-badge" style="display:none"></span></div>
@@ -227,9 +241,15 @@ input,textarea,select{background:var(--surface2);border:1px solid var(--border);
   <div id="followup-alert" style="display:none" class="card mb-16 follow-up-card overdue"><div class="flex justify-between items-center"><div><strong id="followup-alert-count"></strong> job(s) need follow-up</div><button class="btn btn-warning btn-sm" onclick="showView('followups')">View</button></div></div>
   <div class="card"><div class="card-header">Recent Jobs</div><div id="recent-jobs"></div></div>
 </div>
+<div id="view-inbox" class="view">
+  <h1>Job Inbox</h1>
+  <p id="inbox-feedback" role="status"></p>
+  <div id="inbox-content"></div>
+</div>
 <!-- Add Job -->
 <div id="view-add" class="view">
   <h1 class="mb-16">Add Job</h1>
+  <button class="btn btn-ghost mb-16" data-inbox-entry hidden onclick="showView('inbox')">Forward email with Job Inbox →</button>
   <div class="tabs"><div class="tab active" data-tab="paste">Paste JD</div><div class="tab" data-tab="url">From URL</div><div class="tab" data-tab="email">Email Forward</div></div>
   <div id="tab-paste" class="tab-content"><div class="form-group"><label>Paste job description text</label><textarea id="jd-paste" rows="12" placeholder="Paste the full job description here..."></textarea></div></div>
   <div id="tab-url" class="tab-content" style="display:none"><div class="form-group"><label>Job posting URL</label><input type="url" id="jd-url" placeholder="https://..."></div></div>
@@ -1070,6 +1090,7 @@ input,textarea,select{background:var(--surface2);border:1px solid var(--border);
   <div class="sx-savebar"><button class="btn btn-primary" onclick="saveConfig()">Save Settings</button></div>
   </section>
   <section class="sx-page" id="sx-account" style="display:none">
+  <button class="btn btn-ghost mb-16" data-inbox-entry hidden onclick="showView('inbox')">Forward email with Job Inbox →</button>
     <div class="sx-head"><h2>Account</h2><p>Your sign-in details, password, and configuration backup.</p></div>
   <div class="card mb-16"><div class="card-header">Setup wizard</div><div style="font-size:12px;color:var(--text-dim);margin-bottom:8px">Walk through profile, resume, AI provider and job preferences again. Nothing is erased; each step is pre-filled with what you have saved.</div><button class="btn btn-ghost btn-sm" onclick="openWizard(true)">Run setup again</button></div>
   <!-- Account Info -->
@@ -1321,7 +1342,7 @@ if(new URLSearchParams(window.location.search).get('logged_out')==='1'){window.l
 const API='';let currentJobId=null,allJobs=[],currentJob=null;
 let resumeLabels={director:'Resume 1 — Director',base:'Resume 2 — Base',contract:'Resume 3 — Contract'};
 function resumeLabel(key){return resumeLabels[key]||key||'none'}
-function showView(n){if(n==='network'&&!networkEnabled)return;if(n==='profile'){_sxPage='profile';n='settings'}document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));document.querySelectorAll('.nav-item').forEach(n=>n.classList.remove('active'));document.getElementById('view-'+n)?.classList.add('active');document.querySelector(`[data-view="${n}"]`)?.classList.add('active');closeSidebar();if(n==='dashboard')loadDashboard();if(n==='tracker')loadTracker();if(n==='settings'){applySettingsPage();loadSettings()}if(n==='followups')loadFollowUps();if(n==='search')initSearch();if(n==='profile')loadProfile();if(n==='activity')loadActivity();if(n==='archive')loadArchive();if(n==='network')loadNetwork()}
+function showView(n){if(n==='network'&&!networkEnabled)return;if(n==='profile'){_sxPage='profile';n='settings'}document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));document.querySelectorAll('.nav-item').forEach(n=>n.classList.remove('active'));document.getElementById('view-'+n)?.classList.add('active');document.querySelector(`[data-view="${n}"]`)?.classList.add('active');closeSidebar();if(n==='inbox')window.jobInbox?.open();if(n==='dashboard')loadDashboard();if(n==='tracker')loadTracker();if(n==='settings'){applySettingsPage();loadSettings()}if(n==='followups')loadFollowUps();if(n==='search')initSearch();if(n==='profile')loadProfile();if(n==='activity')loadActivity();if(n==='archive')loadArchive();if(n==='network')loadNetwork()}
 document.querySelectorAll('.nav-item').forEach(i=>i.addEventListener('click',()=>showView(i.dataset.view)));
 // Settings sub-pages
 let _sxPage=null;
@@ -1733,7 +1754,7 @@ async function fuAction(id,a){await api(`/api/jobs/${id}/${a==='done'?'mark-foll
 async function sendDigest(){try{const r=await api('/api/follow-ups/send-digest',{method:'POST'});alert(r.sent?`Sent! (${r.count})`:'No follow-ups due.')}catch(e){alert(e.message)}}
 // Job Detail
 async function showDetail(id){currentJobId=id;const j=await api('/api/jobs/'+id);currentJob=j;showView('detail');
-document.getElementById('detail-title').textContent=j.title||'(Untitled)';renderDetailPosting(j);document.getElementById('detail-company').textContent=j.company||'';const metaParts=[j.pay_range,j.source,j.search_pipeline_name].filter(Boolean).map(esc);if(j.url){metaParts.push(`<a href="${j.url.startsWith('http')?esc(j.url):'https://'+esc(j.url)}" target="_blank" rel="noopener" style="color:var(--accent)">${esc(j.url)}</a>`)}document.getElementById('detail-meta').innerHTML=metaParts.join(' · ');document.getElementById('detail-status').value=j.status;renderResumeLaneSelect(j);renderReadiness(j);document.getElementById('detail-jd').textContent=j.raw_jd;
+document.getElementById('detail-title').textContent=j.title||'(Untitled)';renderDetailPosting(j);document.getElementById('detail-company').textContent=j.company||'';const metaParts=[j.pay_range,j.source,j.search_pipeline_name].filter(Boolean).map(esc);if(j.url){metaParts.push(`<a href="${j.url.startsWith('http')?esc(j.url):'https://'+esc(j.url)}" target="_blank" rel="noopener" style="color:var(--accent)">${esc(j.url)}</a>`)}document.getElementById('detail-meta').innerHTML=metaParts.join(' · ');document.getElementById('detail-status').value=j.status;renderResumeLaneSelect(j);renderReadiness(j);document.getElementById('detail-jd').textContent=['none','snippet'].includes(j.description_kind)?'Description needed. Choose Paste JD to add the full posting.':j.raw_jd;
 renderResearch(j.research);
 const ai=document.getElementById('detail-applied-info');
 const appliedBtn=document.getElementById('btn-applied');
@@ -3447,7 +3468,7 @@ function wizRender(){
 <div class="form-group"><label>Deal breakers <span class="text-dim">(one per line; jobs mentioning these get flagged)</span></label><textarea id="wz-breakers" rows="2" placeholder="e.g. must relocate">${escAttr2(d.breakers)}</textarea></div>`;
   if(s===5){
     const row=(ok,t)=>`<li class="${ok?'wiz-ok':'wiz-miss'}">${ok?'✓':'○'} ${t}</li>`;
-    b.innerHTML=`<p>Here's where things stand:</p><ul style="list-style:none;margin:8px 0;padding:0">${row(!!d.name,'Profile'+(d.name?'':' (add your name in Settings → Profile)'))}${row(d.resumeLoaded,'Resume'+(d.resumeLoaded?'':' (upload one in Settings → Resumes before generating documents)'))}${row(!!_wiz.provider&&d.aiSaved,'AI provider'+((_wiz.provider&&d.aiSaved)?(d.aiTested?' (tested)':' (not tested yet)'):' (set one in Settings → AI)'))}${d.resumeLoaded?row(!!d.resumeParsed,'Work Experience / Education / Certifications / Languages'+(d.resumeParsed?' ('+d.resumeParseSummary+' parsed from your resume)':' (not parsed yet -- use "Parse From Resume" in Settings → Profile)')):''}${row(!!_wlLines(d.titles).length,'Job search preferences'+(_wlLines(d.titles).length?'':' (add titles in Settings → Job Search & Automation)'))}</ul><p>Next, try <strong>Search Boards</strong> to pull in your first jobs, then <strong>Score</strong> them from the Tracker.</p>`;
+    b.innerHTML=`<p>Here's where things stand:</p><ul style="list-style:none;margin:8px 0;padding:0">${row(!!d.name,'Profile'+(d.name?'':' (add your name in Settings → Profile)'))}${row(d.resumeLoaded,'Resume'+(d.resumeLoaded?'':' (upload one in Settings → Resumes before generating documents)'))}${row(!!_wiz.provider&&d.aiSaved,'AI provider'+((_wiz.provider&&d.aiSaved)?(d.aiTested?' (tested)':' (not tested yet)'):' (set one in Settings → AI)'))}${d.resumeLoaded?row(!!d.resumeParsed,'Work Experience / Education / Certifications / Languages'+(d.resumeParsed?' ('+d.resumeParseSummary+' parsed from your resume)':' (not parsed yet -- use "Parse From Resume" in Settings → Profile)')):''}${row(!!_wlLines(d.titles).length,'Job search preferences'+(_wlLines(d.titles).length?'':' (add titles in Settings → Job Search & Automation)'))}</ul><p>Next, try <strong>Search Boards</strong> to pull in your first jobs, then <strong>Score</strong> them from the Tracker.</p>${window.jobInbox?.available?'<p>Optional: open Job Inbox from the sidebar to forward job alerts.</p>':''}`;
   }
 }
 function wizPick(k){if(_wiz.provider!==k)_wiz.model='';_wiz.provider=k;_wiz.data.aiTested=false;document.querySelectorAll('#wiz .wiz-opt').forEach((e,i)=>e.classList.toggle('sel',['anthropic','gemini','openai','ollama'][i]===k));wizAIRender()}
@@ -3559,6 +3580,7 @@ async function wizGo(dir){
 const HELP_TOPICS={
   'dashboard':'Dashboard',
   'add':'Add Job',
+  'inbox':'Job Inbox',
   'search':'Search Boards',
   'tracker':'Tracker',
   'detail':'Job details',
@@ -3577,7 +3599,7 @@ const HELP_TOPICS={
   'wizard':'Setup wizard',
   'feedback':'Sending feedback'
 };
-const HELP_GROUPS=[['Pages',['dashboard','add','search','tracker','detail','followups','activity','archive','network']],
+const HELP_GROUPS=[['Pages',['dashboard','add','inbox','search','tracker','detail','followups','activity','archive','network']],
   ['Settings',['settings-profile','settings-resumes','settings-automation','settings-ai','settings-people','settings-email','settings-account','settings-admin']],
   ['Getting started',['wizard','feedback']]];
 const HELP_WIDE='(min-width:1100px)';
@@ -3589,6 +3611,7 @@ function helpTopicFor(){
   return HELP_TOPICS[id]?id:'dashboard';
 }
 function helpVisible(id){
+  if(id==='inbox')return !!window.jobInbox?.available;
   if(id==='network')return typeof networkEnabled!=='undefined'&&networkEnabled===true;
   if(id==='settings-admin')return !!(window._currentUser&&window._currentUser.is_admin);
   return true;
@@ -3812,5 +3835,6 @@ if(helpStore()==='1'&&window.matchMedia(HELP_WIDE).matches){
   requestAnimationFrame(()=>requestAnimationFrame(()=>{d.style.transition=''}));
 }
 </script>
+<script src="/static/job-inbox.js"></script>
 </body>
 </html>
