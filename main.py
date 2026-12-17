@@ -3000,9 +3000,10 @@ def update_profile(data: ProfileUpdate, user: User = Depends(get_current_user)):
 
 @app.post("/api/profile/extract-from-resume")
 def extract_profile_from_resume(user: User = Depends(get_current_user)):
-    """Parse the Full Employment History resume into proposed work_experience/education.
-    Returns a proposal only -- never writes to the profile. The client merges it into the
-    Profile page's editable fields for the user to review and edit before Save Profile."""
+    """Parse the Full Employment History resume into proposed work_experience/education/
+    certifications/languages. Returns a proposal only -- never writes to the profile. The
+    client merges it into the Profile page's editable fields for the user to review and
+    edit before Save Profile."""
     config = storage.load_config(user.id)
     resume_text = storage.load_resume_text(user.id, "full_history")
     if not resume_text:

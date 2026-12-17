@@ -2831,7 +2831,7 @@ function _sortWorkExperience(list){
   });
   return list;
 }
-function mergeWorkExperienceProposal(proposed,education){
+function mergeResumeExtractionProposal(proposed,education,certifications,languages){
   _profileData.work_experience=_profileData.work_experience||[];
   const existingByKey={};
   _profileData.work_experience.forEach(w=>{existingByKey[_workKey(w)]=w;});
@@ -2869,17 +2869,38 @@ function mergeWorkExperienceProposal(proposed,education){
       }
     }
   }
-  return added+' new role(s), '+updated+' updated role(s)'+eduNote+' -- review below, then click Save Profile to keep your changes.';
+  // Certifications / languages: only ever add what's missing, never touch an existing
+  // entry (certs have no fields to "update", and a saved language's proficiency levels
+  // are the user's own judgment call, not the resume's to overwrite).
+  _profileData.certifications=_profileData.certifications||[];
+  const certKeys=new Set(_profileData.certifications.map(c=>c.trim().toLowerCase()));
+  let certsAdded=0;
+  (certifications||[]).forEach(c=>{
+    const key=c.trim().toLowerCase();
+    if(key&&!certKeys.has(key)){_profileData.certifications.push(c);certKeys.add(key);certsAdded++;}
+  });
+  if(certsAdded)renderCertList(_profileData.certifications);
+  _profileData.languages=_profileData.languages||[];
+  const langKeys=new Set(_profileData.languages.map(l=>(l.language||'').trim().toLowerCase()));
+  let langsAdded=0;
+  (languages||[]).forEach(l=>{
+    const key=(l.language||'').trim().toLowerCase();
+    if(key&&!langKeys.has(key)){_profileData.languages.push(l);langKeys.add(key);langsAdded++;}
+  });
+  if(langsAdded)renderLangList(_profileData.languages);
+  const certNote=certsAdded?', '+certsAdded+' new certification(s)':'';
+  const langNote=langsAdded?', '+langsAdded+' new language(s)':'';
+  return added+' new role(s), '+updated+' updated role(s)'+eduNote+certNote+langNote+' -- review below, then click Save Profile to keep your changes.';
 }
 function _setParseStatus(text,color){
   document.querySelectorAll('.resume-parse-status').forEach(el=>{el.textContent=text;el.style.color=color;});
 }
 async function parseWorkExperienceFromResume(){
-  if(!confirm('Parse your Full Employment History resume into Work Experience / Education entries?\n\nThis fills in the Profile page for you to review and edit -- nothing is saved until you click Save Profile there.'))return;
+  if(!confirm('Parse your Full Employment History resume into Work Experience, Education, Certifications and Languages?\n\nThis fills in the Profile page for you to review and edit -- nothing is saved until you click Save Profile there.'))return;
   _setParseStatus('Parsing...','var(--text-dim)');
   try{
     const r=await api('/api/profile/extract-from-resume',{method:'POST'});
-    const summary=mergeWorkExperienceProposal(r.work_experience||[],r.education||null);
+    const summary=mergeResumeExtractionProposal(r.work_experience||[],r.education||null,r.certifications||[],r.languages||[]);
     _setParseStatus('Parsed ✓','var(--green)');
     showSettingsPage('profile');
     alert(summary);
@@ -3426,7 +3447,7 @@ function wizRender(){
 <div class="form-group"><label>Deal breakers <span class="text-dim">(one per line; jobs mentioning these get flagged)</span></label><textarea id="wz-breakers" rows="2" placeholder="e.g. must relocate">${escAttr2(d.breakers)}</textarea></div>`;
   if(s===5){
     const row=(ok,t)=>`<li class="${ok?'wiz-ok':'wiz-miss'}">${ok?'✓':'○'} ${t}</li>`;
-    b.innerHTML=`<p>Here's where things stand:</p><ul style="list-style:none;margin:8px 0;padding:0">${row(!!d.name,'Profile'+(d.name?'':' (add your name in Settings → Profile)'))}${row(d.resumeLoaded,'Resume'+(d.resumeLoaded?'':' (upload one in Settings → Resumes before generating documents)'))}${row(!!_wiz.provider&&d.aiSaved,'AI provider'+((_wiz.provider&&d.aiSaved)?(d.aiTested?' (tested)':' (not tested yet)'):' (set one in Settings → AI)'))}${row(!!_wlLines(d.titles).length,'Job search preferences'+(_wlLines(d.titles).length?'':' (add titles in Settings → Job Search & Automation)'))}</ul><p>Next, try <strong>Search Boards</strong> to pull in your first jobs, then <strong>Score</strong> them from the Tracker.</p>`;
+    b.innerHTML=`<p>Here's where things stand:</p><ul style="list-style:none;margin:8px 0;padding:0">${row(!!d.name,'Profile'+(d.name?'':' (add your name in Settings → Profile)'))}${row(d.resumeLoaded,'Resume'+(d.resumeLoaded?'':' (upload one in Settings → Resumes before generating documents)'))}${row(!!_wiz.provider&&d.aiSaved,'AI provider'+((_wiz.provider&&d.aiSaved)?(d.aiTested?' (tested)':' (not tested yet)'):' (set one in Settings → AI)'))}${d.resumeLoaded?row(!!d.resumeParsed,'Work Experience / Education / Certifications / Languages'+(d.resumeParsed?' ('+d.resumeParseSummary+' parsed from your resume)':' (not parsed yet -- use "Parse From Resume" in Settings → Profile)')):''}${row(!!_wlLines(d.titles).length,'Job search preferences'+(_wlLines(d.titles).length?'':' (add titles in Settings → Job Search & Automation)'))}</ul><p>Next, try <strong>Search Boards</strong> to pull in your first jobs, then <strong>Score</strong> them from the Tracker.</p>`;
   }
 }
 function wizPick(k){if(_wiz.provider!==k)_wiz.model='';_wiz.provider=k;_wiz.data.aiTested=false;document.querySelectorAll('#wiz .wiz-opt').forEach((e,i)=>e.classList.toggle('sel',['anthropic','gemini','openai','ollama'][i]===k));wizAIRender()}
@@ -3487,10 +3508,39 @@ async function wizGo(dir){
       }
       if(s===2){
         const f=document.getElementById('wz-file').files[0],t=document.getElementById('wz-resume').value;
-        if(f){const fd=new FormData();fd.append('file',f);const res=await fetch('/api/resumes/base/upload-docx',{method:'PUT',body:fd});if(!res.ok){const er=await res.json().catch(()=>({}));throw new Error(er.detail||res.statusText)}d.resumeLoaded=true}
-        else if(t.trim().length){await api('/api/resumes/base',{method:'PUT',body:{content:t}});d.resumeLoaded=true}
+        // Saved to both "base" (tailoring starts from this) and "full_history" (the
+        // scoring baseline, and what resume parsing reads from) -- a brand-new account
+        // has just the one resume, so it naturally serves as both until the user adds
+        // tailored variants later in Settings → Resumes.
+        if(f){
+          const fd=new FormData();fd.append('file',f);
+          const res=await fetch('/api/resumes/base/upload-docx',{method:'PUT',body:fd});
+          if(!res.ok){const er=await res.json().catch(()=>({}));throw new Error(er.detail||res.statusText)}
+          d.resumeLoaded=true;
+          const fd2=new FormData();fd2.append('file',f);
+          await fetch('/api/resumes/full_history/upload-docx',{method:'PUT',body:fd2}).catch(()=>{});
+        }else if(t.trim().length){
+          await api('/api/resumes/base',{method:'PUT',body:{content:t}});
+          await api('/api/resumes/full_history',{method:'PUT',body:{content:t}}).catch(()=>{});
+          d.resumeLoaded=true;
+        }
       }
       if(s===3&&_wiz.provider&&!d.aiSaved){const hasInput=(document.getElementById('wz-key')||document.getElementById('wz-ourl')||{}).value;if(hasInput)await wizSaveAI()}
+      if(s===3&&d.resumeLoaded&&d.aiSaved&&!d.resumeParsed){
+        // Best-effort: now that both a resume and an AI provider are in place, try
+        // parsing Work Experience / Education / Certifications / Languages so the
+        // profile isn't blank. Never blocks wizard progress -- a quota limit, an
+        // untested key, or any other failure here just means the user parses it
+        // manually later from Settings → Profile, same as any pre-existing account.
+        try{
+          const r=await api('/api/profile/extract-from-resume',{method:'POST'});
+          const body={work_experience:r.work_experience||[],certifications:r.certifications||[],languages:r.languages||[]};
+          if(r.education&&(r.education.school||r.education.degree))body.education=r.education;
+          await api('/api/profile',{method:'PUT',body});
+          d.resumeParsed=true;
+          d.resumeParseSummary=(r.work_experience||[]).length+' role(s), '+(r.certifications||[]).length+' certification(s), '+(r.languages||[]).length+' language(s)';
+        }catch(e){d.resumeParsed=false;}
+      }
       if(s===4){
         const g=id=>document.getElementById(id).value,n=id=>parseInt(g(id),10)||0;
         Object.assign(d,{titles:g('wz-titles'),location:g('wz-loc').trim(),mode:g('wz-mode'),w2min:n('wz-w2min')||'',w2max:n('wz-w2max')||'',hmin:n('wz-hmin')||'',hmax:n('wz-hmax')||'',breakers:g('wz-breakers')});
