@@ -2038,7 +2038,7 @@ async function loadProfile(){
     document.getElementById('edu-major').value = p.education?.major||'';
     document.getElementById('edu-gradyear').value = p.education?.grad_year||'';
     document.getElementById('edu-completed').checked = p.education?.completed!==false;
-    renderWorkList(p.work_experience||[]);
+    renderWorkList(_sortWorkExperience(p.work_experience||[]));
     renderCertList(p.certifications||[]);
     renderLangList(p.languages||[]);
   }catch(e){console.error(e);}
@@ -2821,6 +2821,16 @@ async function renderResumeStatus(){
 // Never writes to the profile itself -- it only fills the Profile page's editable fields
 // for review; nothing is saved until the user clicks Save Profile there.
 function _workKey(w){return (w.company||'').trim().toLowerCase()+'|'+(w.title||'').trim().toLowerCase();}
+// Reverse chronological: current/open-ended roles first, then by end date (or start
+// date, for ties / missing end) descending.
+function _sortWorkExperience(list){
+  list.sort((a,b)=>{
+    const endA=(a.current||!a.end)?'9999-99':a.end, endB=(b.current||!b.end)?'9999-99':b.end;
+    if(endA!==endB) return endB.localeCompare(endA);
+    return (b.start||'').localeCompare(a.start||'');
+  });
+  return list;
+}
 function mergeWorkExperienceProposal(proposed,education){
   _profileData.work_experience=_profileData.work_experience||[];
   const existingByKey={};
@@ -2841,6 +2851,7 @@ function mergeWorkExperienceProposal(proposed,education){
       added++;
     }
   });
+  _sortWorkExperience(_profileData.work_experience);
   renderWorkList(_profileData.work_experience);
   let eduNote='';
   if(education&&(education.school||education.degree)){
