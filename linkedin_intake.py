@@ -157,21 +157,24 @@ def process_linkedin_capture(capture: LinkedInCapture, user_id: str) -> dict:
                     market_lane=MarketLane.CONTRACT if meta.get("is_contract") else MarketLane.CONTRACT,
                     notes=f"LinkedIn: {capture.search_query} | {capture.search_url}",
                 )
-                storage.save_job(user_id, job)
-                dedup_index.append(storage.dedup_entry(job))
-                score_val = None
-                if capture.auto_score:
-                    try:
-                        result = scoring.score_job(job, user_id)
-                        job.set_model_score(result)
-                        job.update_status(JobStatus.SCORED)
-                        if result.recommended_lane:
-                            job.market_lane = result.recommended_lane
-                        storage.save_job(user_id, job)
-                        score_val = result.total
-                    except Exception as e:
-                        errors.append({"title": title, "company": company, "error": f"score: {e}"})
-                created.append({"id": job.id, "title": title, "company": company, "score": score_val})
+                existing = storage.insert_or_existing(user_id, job)
+                if existing:
+                    skipped.append({"id": existing.id, "title": job.title, "company": job.company, "reason": "duplicate"})
+                else:
+                    dedup_index.append(storage.dedup_entry(job))
+                    score_val = None
+                    if capture.auto_score:
+                        try:
+                            result = scoring.score_job(job, user_id)
+                            job.set_model_score(result)
+                            job.update_status(JobStatus.SCORED)
+                            if result.recommended_lane:
+                                job.market_lane = result.recommended_lane
+                            storage.save_job(user_id, job)
+                            score_val = result.total
+                        except Exception as e:
+                            errors.append({"title": title, "company": company, "error": f"score: {e}"})
+                    created.append({"id": job.id, "title": title, "company": company, "score": score_val})
             except Exception as e:
                 errors.append({"title": title, "company": company, "error": str(e)})
 
@@ -216,7 +219,10 @@ def process_linkedin_capture(capture: LinkedInCapture, user_id: str) -> dict:
                     raw_jd=raw_jd,
                     notes=f"LinkedIn: {capture.search_query}",
                 )
-                storage.save_job(user_id, job)
+                existing = storage.insert_or_existing(user_id, job)
+                if existing:
+                    skipped.append({"id": existing.id, "title": job.title, "company": job.company, "reason": "duplicate"})
+                    continue
                 dedup_index.append(storage.dedup_entry(job))
                 score_val = None
                 if capture.auto_score and len(raw_jd) > 200:

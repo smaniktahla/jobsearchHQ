@@ -392,7 +392,10 @@ def _run_board_search(req: JobSearchRequest, user_id: str, cancel: threading.Eve
                 notes=" | ".join(notes_parts),
             )
 
-            storage.save_job(user_id, job)
+            existing = storage.insert_or_existing(user_id, job, skip_existing=req.skip_existing)
+            if existing:
+                skipped.append({"id": existing.id, "title": job.title, "company": job.company, "reason": "duplicate"})
+                continue
             dedup_index.append(storage.dedup_entry(job))
 
             score_val = None

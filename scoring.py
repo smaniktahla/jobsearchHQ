@@ -208,6 +208,8 @@ You MUST respond with ONLY valid JSON matching this exact structure (no markdown
 
 def score_job(job: Job, user_id: str = None) -> ScoreBreakdown:
     """Score a job description against candidate background."""
+    if job.inbox_import_key and (job.description_kind != "full" or not job.raw_jd.strip()):
+        raise ValueError("Description needed. Paste the full job description before scoring.")
     config = storage.load_config(user_id)
     full_history = storage.load_resume_text(user_id, "full_history")
 

@@ -1,4 +1,5 @@
 import json
+from account_store_lock import locked
 import os
 import re
 import tempfile
@@ -64,6 +65,28 @@ def ensure_dirs() -> None:
 # never re-import something we already passed on.
 
 job_activity_lock = threading.Lock()
+
+
+def import_lock(user_id: str):
+    """Serialize the final check + creation across local processes on a shared POSIX volume."""
+    return locked(get_user_dir(user_id) / "job-import", job_activity_lock)
+
+
+def insert_or_existing(user_id: str, job: Job, *, skip_existing: bool = True) -> Job | None:
+    """Recheck after scraping/parsing. Never overwrite a concurrent import."""
+    with import_lock(user_id):
+        if skip_existing:
+            match = find_in_dedup_index(
+                load_intake_dedup_index(user_id), job.title, job.company, job.url,
+                require_complete_title=True, ats_url=job.ats_url, requisition_id=job.requisition_id,
+                intake_fingerprint=job.intake_fingerprint,
+            )
+            if match:
+                existing = load_job(user_id, match["id"])
+                if existing:
+                    return existing
+        save_job(user_id, job)
+        return None
 
 
 def save_job(user_id: str, job: Job) -> None:
@@ -274,6 +297,11 @@ def _normalize_url(url: str) -> str:
     host = parts.netloc[4:] if parts.netloc.startswith("www.") else parts.netloc
     query = sorted((k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True)
                    if not k.startswith("utm_") and k not in _TRACKING_PARAMS)
+    # Alert links and board URLs often give the same listing different paths.
+    if host == "linkedin.com" or host.endswith(".linkedin.com"):
+        listing = re.fullmatch(r"/(?:comm/)?jobs/view/(?:[^/]+-)?([0-9]+)/?", parts.path)
+        if listing:
+            return "linkedin.com/jobs/view/" + listing[1]
     key = host + parts.path.rstrip("/")
     return key + ("?" + urlencode(query) if query else "")
 
@@ -290,11 +318,12 @@ def _normalize_title_company(title: str, company: str) -> str:
 def dedup_entry(job: Job, archived: bool = False) -> dict:
     return {
         "id": job.id,
-        "url_key": _normalize_url(job.url) if job.url else "",
+        "url_key": _normalize_url(job.url or job.inbox_url),
         "ats_key": _normalize_url(job.ats_url) if job.ats_url else "",
         "req_key": _normalize_requisition(job.company, job.requisition_id),
         "title_key": _normalize_title_company(job.title, job.company),
         "archived": archived,
+        **({"inbox_import_key": job.inbox_import_key} if job.inbox_import_key else {}),
         **({"intake_fingerprint": job.intake_fingerprint} if job.intake_fingerprint else {}),
     }
 
@@ -326,7 +355,7 @@ def load_dedup_index(user_id: str) -> list[dict]:
 
 def _save_dedup_index(user_id: str, index: list[dict]) -> None:
     ensure_user_dirs(user_id)
-    _dedup_index_path(user_id).write_text(json.dumps(index, indent=2))
+    _atomic_write(_dedup_index_path(user_id), json.dumps(index, indent=2))
 
 
 def update_dedup_index(user_id: str, job: Job, archived: bool = False) -> None:
@@ -371,7 +400,9 @@ def find_in_dedup_index(
             return e
         if req_key and e.get("req_key") == req_key:
             return e
-        if title_key and e.get("title_key") == title_key:
+        if title_key and e.get("title_key") == title_key and not (
+            req_key and e.get("req_key") and e["req_key"] != req_key
+        ):
             return e
         if intake_fingerprint and e.get("intake_fingerprint") == intake_fingerprint:
             return e
