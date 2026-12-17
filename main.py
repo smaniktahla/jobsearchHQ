@@ -87,6 +87,7 @@ import research_batch
 from intake import process_intake
 import jd_cleanup
 import job_liveness
+import resume_extraction
 
 from network.api import router as network_router
 from feedback import router as feedback_router
@@ -2995,6 +2996,25 @@ def update_profile(data: ProfileUpdate, user: User = Depends(get_current_user)):
     if data.languages is not None: config.languages = data.languages
     storage.save_config(user.id, config)
     return get_profile(user)
+
+
+@app.post("/api/profile/extract-from-resume")
+def extract_profile_from_resume(user: User = Depends(get_current_user)):
+    """Parse the Full Employment History resume into proposed work_experience/education.
+    Returns a proposal only -- never writes to the profile. The client merges it into the
+    Profile page's editable fields for the user to review and edit before Save Profile."""
+    config = storage.load_config(user.id)
+    resume_text = storage.load_resume_text(user.id, "full_history")
+    if not resume_text:
+        raise HTTPException(400, "Upload your Full Employment History resume first (Settings -> Resumes).")
+    try:
+        with quotas.use_quota(user.id, "scores"):
+            return resume_extraction.extract_from_resume_text(resume_text, config)
+    except quotas.QuotaExceededError as e:
+        raise HTTPException(429, str(e))
+    except Exception as e:
+        logging.getLogger(__name__).error(f"Resume extraction failed: {e}", exc_info=True)
+        raise HTTPException(502, f"Could not parse that resume: {e}")
 
 
 # ── First-login setup wizard ───────────────────────────────────────────────────
