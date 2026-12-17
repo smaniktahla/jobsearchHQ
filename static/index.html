@@ -246,10 +246,10 @@ input,textarea,select{background:var(--surface2);border:1px solid var(--border);
       <div class="form-group"><label>Job Boards</label>
         <div class="flex gap-8" style="flex-wrap:wrap;margin-top:4px">
           <label style="display:inline-flex;align-items:center;gap:4px;font-size:13px"><input type="checkbox" id="site-indeed" checked style="width:auto"> Indeed</label>
-          <label style="display:inline-flex;align-items:center;gap:4px;font-size:13px"><input type="checkbox" id="site-linkedin" checked style="width:auto"> LinkedIn</label>
-          <label style="display:inline-flex;align-items:center;gap:4px;font-size:13px"><input type="checkbox" id="site-google" checked style="width:auto"> Google</label>
-          <label style="display:inline-flex;align-items:center;gap:4px;font-size:13px"><input type="checkbox" id="site-glassdoor" style="width:auto"> Glassdoor</label>
-          <label style="display:inline-flex;align-items:center;gap:4px;font-size:13px"><input type="checkbox" id="site-zip" style="width:auto"> ZipRecruiter</label>
+          <label style="display:inline-flex;align-items:center;gap:4px;font-size:13px" title="LinkedIn is rate-limiting scrapers right now (HTTP 429) and often returns few or no results. You can still try it."><input type="checkbox" id="site-linkedin" style="width:auto"> LinkedIn <span style="color:var(--text-dim);cursor:help">&#9888;</span></label>
+          <label style="display:inline-flex;align-items:center;gap:4px;font-size:13px" title="Google is currently blocking this scraper's requests with an anti-bot challenge page and returns no results. You can still try it."><input type="checkbox" id="site-google" style="width:auto"> Google <span style="color:var(--text-dim);cursor:help">&#9888;</span></label>
+          <label style="display:inline-flex;align-items:center;gap:4px;font-size:13px"><input type="checkbox" id="site-glassdoor" checked style="width:auto"> Glassdoor</label>
+          <label style="display:inline-flex;align-items:center;gap:4px;font-size:13px" title="ZipRecruiter is currently blocking this scraper's requests (Cloudflare challenge) and returns no results. You can still try it."><input type="checkbox" id="site-zip" style="width:auto"> ZipRecruiter <span style="color:var(--text-dim);cursor:help">&#9888;</span></label>
         </div>
       </div>
       <div class="form-group">
@@ -631,10 +631,10 @@ input,textarea,select{background:var(--surface2);border:1px solid var(--border);
         <div class="form-group"><label>Job Boards</label>
           <div class="flex gap-8" style="flex-wrap:wrap;margin-top:4px">
             <label style="display:inline-flex;align-items:center;gap:4px;font-size:13px"><input type="checkbox" id="cfg-sched-indeed" checked style="width:auto"> Indeed</label>
-            <label style="display:inline-flex;align-items:center;gap:4px;font-size:13px"><input type="checkbox" id="cfg-sched-linkedin" checked style="width:auto"> LinkedIn</label>
-            <label style="display:inline-flex;align-items:center;gap:4px;font-size:13px"><input type="checkbox" id="cfg-sched-google" checked style="width:auto"> Google</label>
-            <label style="display:inline-flex;align-items:center;gap:4px;font-size:13px"><input type="checkbox" id="cfg-sched-glassdoor" style="width:auto"> Glassdoor</label>
-            <label style="display:inline-flex;align-items:center;gap:4px;font-size:13px"><input type="checkbox" id="cfg-sched-zip" style="width:auto"> ZipRecruiter</label>
+            <label style="display:inline-flex;align-items:center;gap:4px;font-size:13px" title="LinkedIn is rate-limiting scrapers right now (HTTP 429) and often returns few or no results. You can still enable it."><input type="checkbox" id="cfg-sched-linkedin" style="width:auto"> LinkedIn <span style="color:var(--text-dim);cursor:help">&#9888;</span></label>
+            <label style="display:inline-flex;align-items:center;gap:4px;font-size:13px" title="Google is currently blocking this scraper's requests with an anti-bot challenge page and returns no results. You can still enable it."><input type="checkbox" id="cfg-sched-google" style="width:auto"> Google <span style="color:var(--text-dim);cursor:help">&#9888;</span></label>
+            <label style="display:inline-flex;align-items:center;gap:4px;font-size:13px"><input type="checkbox" id="cfg-sched-glassdoor" checked style="width:auto"> Glassdoor</label>
+            <label style="display:inline-flex;align-items:center;gap:4px;font-size:13px" title="ZipRecruiter is currently blocking this scraper's requests (Cloudflare challenge) and returns no results. You can still enable it."><input type="checkbox" id="cfg-sched-zip" style="width:auto"> ZipRecruiter <span style="color:var(--text-dim);cursor:help">&#9888;</span></label>
           </div>
         </div>
         <div class="form-group"><label>Company Career Sites (one per line)</label><textarea id="cfg-sched-company-sites" rows="3" placeholder="MITRE | https://careers.mitre.org/us/en/search-results"></textarea></div>
