@@ -217,6 +217,11 @@ class Job(BaseModel):
     search_pipeline_id: str = ""
     search_pipeline_name: str = ""
     search_pipeline_resume_lane: str = ""
+    # The job title/keywords the user actually searched with to find this posting (board
+    # scrapes and company-site search only; blank for manual paste, LinkedIn email intake,
+    # etc.). Fed to scoring.py as a signal of the user's own intent for this specific job,
+    # distinct from search_pipeline_name which is the scheduled track's display label.
+    search_term: str = ""
     resume_lane_override: str = ""   # manual resume lane (director/base/contract); blank = use the scorer's
     status: JobStatus = JobStatus.NEW
     score: Optional[ScoreBreakdown] = None          # latest MODEL score (never edited by the user's override)

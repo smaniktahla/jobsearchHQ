@@ -385,6 +385,7 @@ def _run_board_search(req: JobSearchRequest, user_id: str, cancel: threading.Eve
                 search_pipeline_id=req._pipeline_id,
                 search_pipeline_name=req._pipeline_name,
                 search_pipeline_resume_lane=req._pipeline_resume_lane,
+                search_term=req.search_term,
                 raw_jd=raw_jd,
                 pay_range=pay_range,
                 market_lane=MarketLane.CONTRACT if job_type_raw == "contract" else MarketLane.CONTRACT,

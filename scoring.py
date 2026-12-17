@@ -162,7 +162,7 @@ CANDIDATE BACKGROUND:
 
 SCORING RUBRIC:
 - skills_match (0-4): How well do the candidate's hard skills match the JD requirements? 4 = near-perfect overlap, 0 = completely different domain.
-- scope_impact (0-3): Does the role's seniority, scope, and leadership expectations match the candidate's level? 3 = ideal match, 0 = way too junior or senior.{stage_guidance}
+- scope_impact (0-3): Does the role's seniority, scope, and leadership expectations match the candidate's level? 3 = ideal match, 0 = way too junior or senior. If the user message states the search term the candidate used to find this job, treat it as the candidate's own stated intent for THIS job: a term like "intern" or "entry level" means junior scope is the goal, not a downgrade; a term like "director" or "lead" means senior scope is the goal. Weigh that over an inference from general work history.{stage_guidance}
 - pay_alignment (0-2): Your best estimate, based on the stated or inferred pay range vs the candidate pay targets below. 2 = within range, 1 = close, 0 = way off or unstated. This is a fallback only: whenever the JD states or clearly implies a number, extraction (below) takes over and this estimate is not used.
 
 Also extract the JD's actual pay, regardless of which lane it belongs to:
@@ -225,7 +225,10 @@ def score_job(job: Job, user_id: str = None) -> ScoreBreakdown:
         stage_guidance=STAGE_GUIDANCE.get(getattr(config, "experience_level", "experienced"), ""),
     )
 
-    user_msg = f"Score this job description:\n\n{job.raw_jd}"
+    search_term_note = (
+        f'The candidate found this job by searching for: "{job.search_term}"\n\n' if job.search_term else ""
+    )
+    user_msg = f"{search_term_note}Score this job description:\n\n{job.raw_jd}"
 
     # Ollama benefits from a schema reminder at the end of the user message
     if getattr(config, "fast_provider", "") == "ollama":
