@@ -65,14 +65,14 @@ window.jobInbox = (() => {
       catch { address.select(); feedbackText('Select Copy to copy the highlighted address.'); }
     });
     const verifyEmail = input('Your sending email','email');
-    verifyEmail.placeholder = 'Your sending email';
+    verifyEmail.placeholder = 'tester@example.test';
     const code = input('Verification code','text');
     code.autocomplete = 'one-time-code';
     code.placeholder = 'Verification code';
     const sendCode = button('Send verification code', async () => {
       if (!verifyEmail.value || !verifyEmail.reportValidity()) throw Error('Enter your email address.');
       await request('/senders/verify', {email:verifyEmail.value.trim()});
-      feedbackText('Check your email for the verification code.');
+      feedbackText('Use the code from the synthetic test harness. No email was sent.');
       code.focus();
     });
     const verify = button('Verify sender', () => {
@@ -101,6 +101,9 @@ window.jobInbox = (() => {
 
   function explain(code) {
     const reasons = {
+      search_paused: 'Resume your job search in Settings before importing.',
+      import_limit: 'You reached your daily import limit. Try again tomorrow.',
+      unknown_template: 'We could not identify individual jobs. Try forwarding a single posting or pasting its description.',
       review_required: 'Check the job details before importing.',
       message_limit: 'You reached your daily message limit.',
       candidate_limit: 'This message contains too many jobs. Forward a smaller group.',
