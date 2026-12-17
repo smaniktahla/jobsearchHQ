@@ -290,7 +290,10 @@ def _search_one_site(
                     ] if p),
                 )
 
-                storage.save_job(user_id, saved)
+                existing = storage.insert_or_existing(user_id, saved, skip_existing=skip_existing)
+                if existing:
+                    skipped.append({"id": existing.id, "title": saved.title, "company": saved.company, "reason": "duplicate"})
+                    continue
                 dedup_index.append(storage.dedup_entry(saved))
 
                 score_val = None

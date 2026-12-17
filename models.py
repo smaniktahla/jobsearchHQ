@@ -212,6 +212,10 @@ class Job(BaseModel):
     source: str = ""
     intake_source: IntakeSource = IntakeSource.MANUAL_PASTE
     raw_jd: str = ""
+    # Inbox links must not enter URL refresh, liveness, or automated apply paths.
+    inbox_url: str = ""
+    inbox_import_key: str = ""
+    description_kind: Literal["unknown", "none", "snippet", "full"] = "unknown"
     pay_range: str = ""
     market_lane: MarketLane = MarketLane.CONTRACT
     search_pipeline_id: str = ""
@@ -647,6 +651,8 @@ class AppConfig(BaseModel):
         return tracks
 
     def allows_scheduled_processing(self, job: Job) -> bool:
+        if job.inbox_import_key:
+            return False
         if not job.search_pipeline_id:
             return True
         return any(t.id == job.search_pipeline_id and t.auto_process for t in self.scheduled_search_tracks)

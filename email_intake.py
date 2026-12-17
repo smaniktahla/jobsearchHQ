@@ -210,7 +210,10 @@ def process_linkedin_alerts(user_id: str) -> dict:
                     job.review_status = ReviewStatus.REJECTED
                     job.notes += f" | Auto-rejected: {reason}"
 
-                storage.save_job(user_id, job)
+                existing = storage.insert_or_existing(user_id, job)
+                if existing:
+                    skipped.append({"id": existing.id, "title": job.title, "company": job.company, "reason": "duplicate"})
+                    continue
                 dedup_index.append(storage.dedup_entry(job))
                 created.append({"id": job.id, "title": title, "company": company, "rejected": bool(reason)})
             except Exception as e:
