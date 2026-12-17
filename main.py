@@ -82,6 +82,7 @@ import scheduler
 import auto_approve
 import rejection_intake
 import backfill
+import quotas
 import research_batch
 from intake import process_intake
 import jd_cleanup
@@ -292,10 +293,30 @@ class OidcConfig(BaseModel):
     oidc_redirect_uri: str = ""
 
 
+class NewUserDefaultsConfig(BaseModel):
+    ai_enabled: bool = False
+    fast_provider: str = "ollama"
+    strong_provider: str = "ollama"
+    ollama_url: str = ""
+    ollama_model: str = ""
+    daily_score_limit: int = 0
+    daily_resume_limit: int = 0
+    daily_cover_letter_limit: int = 0
+
+
+class UserLimitsConfig(BaseModel):
+    daily_score_limit: int = 0
+    daily_resume_limit: int = 0
+    daily_cover_letter_limit: int = 0
+
+
 @app.get("/api/admin/users")
 def admin_list_users(user: User = Depends(get_current_user)):
     require_admin(user)
-    return local_users.list_users()
+    users = local_users.list_users()
+    for u in users:
+        u["usage"] = quotas.get_usage(u["id"])
+    return users
 
 
 @app.post("/api/admin/users")
@@ -305,9 +326,49 @@ def admin_create_user(data: NewUser, tasks: BackgroundTasks, user: User = Depend
         account = local_users.create_user(data.name, data.email, data.password)
     except local_users.UserError as exc:
         raise HTTPException(400, str(exc)) from exc
-
+    quotas.provision_new_user(account["id"], name=account["name"], email=account["email"])
+    account["usage"] = quotas.get_usage(account["id"])
     tasks.add_task(transactional_email.welcome, account)
     return account
+
+
+@app.put("/api/admin/users/{user_id}/limits")
+def admin_set_user_limits(user_id: str, data: UserLimitsConfig, user: User = Depends(get_current_user)):
+    require_admin(user)
+    if not local_users.exists(user_id) and user_id != get_admin_user_id():
+        raise HTTPException(404, "User not found")
+    usage = quotas.set_user_limits(
+        user_id,
+        daily_score_limit=data.daily_score_limit,
+        daily_resume_limit=data.daily_resume_limit,
+        daily_cover_letter_limit=data.daily_cover_letter_limit,
+    )
+    return {"ok": True, "usage": usage}
+
+
+@app.post("/api/admin/users/{user_id}/apply-defaults")
+def admin_apply_defaults_to_user(user_id: str, user: User = Depends(get_current_user)):
+    require_admin(user)
+    if not local_users.exists(user_id):
+        raise HTTPException(404, "User not found")
+    usage = quotas.apply_defaults_to_user(user_id, include_ai=True, include_limits=True)
+    return {"ok": True, "usage": usage}
+
+
+@app.get("/api/admin/new-user-defaults")
+def admin_get_new_user_defaults(user: User = Depends(get_current_user)):
+    require_admin(user)
+    return quotas.get_new_user_defaults()
+
+
+@app.put("/api/admin/new-user-defaults")
+def admin_save_new_user_defaults(data: NewUserDefaultsConfig, user: User = Depends(get_current_user)):
+    require_admin(user)
+    try:
+        saved = quotas.save_new_user_defaults(data.model_dump())
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    return {"ok": True, **saved}
 
 
 @app.delete("/api/admin/users/{user_id}")
@@ -411,6 +472,7 @@ def accept_invite(token: str, data: InviteAccept, request: Request, tasks: Backg
         raise HTTPException(400, str(exc)) from exc
     if not new_user:
         raise HTTPException(404, "This invite is invalid or has expired")
+    quotas.provision_new_user(new_user["id"], name=new_user["name"], email=new_user["email"])
     tasks.add_task(transactional_email.welcome, new_user)
     response = JSONResponse({"ok": True})
     set_session_cookie(
@@ -1099,6 +1161,11 @@ def _run_score_all(user_id: str):
                 job.market_lane = score_result.recommended_lane
             storage.save_job(user_id, job)
             _score_task["scored"] += 1
+        except quotas.QuotaExceededError as e:
+            log.info(f"score_all: stopped on daily quota for {user_id}: {e}")
+            _score_task["errors"] += 1
+            _score_task["error_msgs"].append(str(e))
+            break
         except Exception as e:
             log.error(f"score_all: failed {job.id} ({job.company}): {e}")
             _score_task["errors"] += 1
@@ -1231,6 +1298,9 @@ async def score_batch(request: Request, user: User = Depends(get_current_user)):
                 job.market_lane = score_result.recommended_lane
             storage.save_job(user.id, job)
             results.append({"id": jid, "status": "scored", "total": score_result.total})
+        except quotas.QuotaExceededError as e:
+            results.append({"id": jid, "status": "error", "error": str(e)})
+            break
         except Exception as e:
             results.append({"id": jid, "status": "error", "error": str(e)})
     scored_n = sum(1 for r in results if r["status"] == "scored")
@@ -1728,6 +1798,8 @@ def score_job(job_id: str, user: User = Depends(get_current_user)):
         enriched = enrich_job(job)
         enriched["scored_with"] = ai_router.get_last_model("fast")
         return enriched
+    except quotas.QuotaExceededError as e:
+        raise HTTPException(429, str(e))
     except Exception as e:
         raise HTTPException(500, f"Scoring failed: {str(e)}")
 
@@ -1757,6 +1829,9 @@ def generate_tailored_resume(job_id: str, user: User = Depends(get_current_user)
             "docx_path": docx_path,
             "docx_filename": Path(docx_path).name,
         }
+    except quotas.QuotaExceededError as e:
+        activity.finish(op_id, status="error", detail=str(e)[:200])
+        raise HTTPException(429, str(e))
     except ai_router.ProviderConfigError as e:
         activity.finish(op_id, status="error", detail=str(e)[:200])
         raise HTTPException(400, str(e))
@@ -1811,6 +1886,9 @@ def generate_cover_letters(job_id: str, user: User = Depends(get_current_user)):
         storage.save_job(user.id, job)
         activity.finish(op_id, status="done", detail=f"{len(letters)} variant(s)")
         return [l.model_dump() for l in letters]
+    except quotas.QuotaExceededError as e:
+        activity.finish(op_id, status="error", detail=str(e)[:200])
+        raise HTTPException(429, str(e))
     except ai_router.ProviderConfigError as e:
         activity.finish(op_id, status="error", detail=str(e)[:200])
         raise HTTPException(400, str(e))
@@ -2777,6 +2855,12 @@ def connector_save_glassdoor_session(req: ConnectorGlassdoorSessionRequest, requ
     }
 
 
+@app.get("/api/config/usage")
+def get_config_usage(user: User = Depends(get_current_user)):
+    """Return this account's daily AI usage counts and configured limits."""
+    return quotas.get_usage(user.id)
+
+
 @app.get("/api/config")
 def get_config(user: User = Depends(get_current_user)):
     d = storage.load_config(user.id).model_dump()
@@ -2821,6 +2905,9 @@ def update_config(config: AppConfig, user: User = Depends(get_current_user)):
     config.glassdoor_cookie = existing.glassdoor_cookie
     config.glassdoor_cookie_updated_at = existing.glassdoor_cookie_updated_at
     config.glassdoor_connector_token_hash = existing.glassdoor_connector_token_hash
+    config.daily_score_limit = existing.daily_score_limit
+    config.daily_resume_limit = existing.daily_resume_limit
+    config.daily_cover_letter_limit = existing.daily_cover_letter_limit
     # Older Settings clients omit these new fields. An explicit empty choice still clears them.
     for field in ("scheduled_search_job_type", "scheduled_search_tracks"):
         if field not in config.model_fields_set:
@@ -2958,6 +3045,9 @@ def ai_models(data: ModelListRequest, user: User = Depends(get_current_user)):
         if data.provider != "ollama" and not key:
             key = ai_router._resolve_key(data.provider, config)
         return ai_router.list_models(data.provider, key, (base or "").strip())
+    except quotas.QuotaExceededError as e:
+        activity.finish(op_id, status="error", detail=str(e)[:200])
+        raise HTTPException(429, str(e))
     except ai_router.ProviderConfigError as e:
         raise HTTPException(400, str(e))
 

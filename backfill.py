@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 
 import ai_router
 import docx_builder
+import quotas
 import scoring
 import auto_approve
 import storage
@@ -121,6 +122,12 @@ def generate_missing(user_id: str, threshold: int, limit: int | None = None, *, 
                                   "total": job.effective_total})
                 # Approve as documents land (not only at the end of a long run); one email at the end.
                 approved += auto_approve.run(user_id, config, notify=False)["approved"]
+            except quotas.QuotaExceededError as e:
+                logger.info(f"[{user_id}] Backfill stopped on daily quota: {e}")
+                errors.append(str(e))
+                with _lock:
+                    _state[user_id]["errors"] = list(errors)
+                break
             except Exception as e:
                 logger.error(f"[{user_id}] Backfill resume failed for {job.id}: {e}")
                 errors.append(f"{job.id} ({job.company}): {e}")

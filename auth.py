@@ -739,11 +739,18 @@ def _resolve_social_account(
     inv = invites.consume_invite_for_email(norm_email, token=invite_token)
     if inv:
         user = local_users.create_sso_user(name=name, email=norm_email, provider=provider, subject=subject)
+        if get_admin_user_id():
+            import quotas
+            quotas.provision_new_user(user["id"], name=user["name"], email=user["email"])
         return user, ""
 
     # 6. Open sign-up (only when explicitly enabled by admin, or first-ever user if no admin exists)
     if cfg.get("sso_allow_open_signup") or not get_admin_user_id():
+        had_admin = bool(get_admin_user_id())
         user = local_users.create_sso_user(name=name, email=norm_email, provider=provider, subject=subject)
+        if had_admin:
+            import quotas
+            quotas.provision_new_user(user["id"], name=user["name"], email=user["email"])
         return user, ""
 
     return None, "invite_required"
