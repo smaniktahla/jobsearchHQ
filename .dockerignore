@@ -1,2 +1,6 @@
 authentik-db
 data
+
+# Author: Codex
+.env*
+.git
