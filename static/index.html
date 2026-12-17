@@ -2044,7 +2044,7 @@ function renderWorkList(jobs){
   el.innerHTML=jobs.map((j,i)=>`
     <div class="card mb-8" style="background:var(--surface2);padding:12px" data-wi="${i}">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
-        <strong style="font-size:13px">${esc(j.title||'New Role')} @ ${esc(j.company_short||j.company||'')}</strong>
+        <strong style="font-size:13px">${esc(j.title||'New Role')} @ ${esc(j.company_short||j.company||'')}</strong>${j._new?' <span style="font-size:10px;color:var(--green);border:1px solid var(--green);border-radius:4px;padding:1px 5px">NEW FROM RESUME</span>':j._updated?' <span style="font-size:10px;color:var(--accent);border:1px solid var(--accent);border-radius:4px;padding:1px 5px">UPDATED FROM RESUME</span>':''}
         <button class="btn btn-ghost btn-sm" style="color:var(--red)" onclick="removeWorkEntry(${i})">Remove</button>
       </div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
@@ -2810,7 +2810,65 @@ async function uploadResumeDocx(file){
 // Resume list + variant dropdown, using the current resumeLabels
 async function renderResumeStatus(){
   ['director','base','contract'].forEach(k=>{const opt=document.getElementById('opt-'+k);if(opt)opt.textContent=resumeLabels[k]||k});
-  const r=await api('/api/resumes');document.getElementById('resume-status').innerHTML=Object.entries(r).map(([k,v])=>`<div style="margin:4px 0"><div class="flex items-center gap-8"><span style="color:${v.loaded?'var(--green)':'var(--red)'}">●</span><strong>${resumeLabel(k)}</strong> <span class="text-dim">(${k})</span>: ${v.loaded?v.length+' chars':'Not loaded'}${v.loaded?` <button class="btn btn-ghost btn-sm" id="resume-view-btn-${k}" onclick="toggleResumeView('${k}')">View</button>${v.has_original?` <a class="btn btn-ghost btn-sm" href="/api/resumes/${k}/original" title="${esc(v.original_filename)}">Download .docx</a>`:''} <button class="btn btn-ghost btn-sm" style="color:var(--red)" onclick="deleteResume('${k}')">Delete</button>`:''}</div><pre id="resume-view-${k}" style="display:none;white-space:pre-wrap;max-height:420px;overflow:auto;margin:8px 0 12px;padding:12px;font:12px/1.5 inherit;border:1px solid var(--border);border-radius:8px;background:var(--surface2)"></pre></div>`).join('');
+  const r=await api('/api/resumes');document.getElementById('resume-status').innerHTML=Object.entries(r).map(([k,v])=>`<div style="margin:4px 0"><div class="flex items-center gap-8"><span style="color:${v.loaded?'var(--green)':'var(--red)'}">●</span><strong>${resumeLabel(k)}</strong> <span class="text-dim">(${k})</span>: ${v.loaded?v.length+' chars':'Not loaded'}${v.loaded?` <button class="btn btn-ghost btn-sm" id="resume-view-btn-${k}" onclick="toggleResumeView('${k}')">View</button>${v.has_original?` <a class="btn btn-ghost btn-sm" href="/api/resumes/${k}/original" title="${esc(v.original_filename)}">Download .docx</a>`:''} <button class="btn btn-ghost btn-sm" style="color:var(--red)" onclick="deleteResume('${k}')">Delete</button>`:''}${v.loaded&&k==='full_history'?` <button class="btn btn-ghost btn-sm" onclick="parseWorkExperienceFromResume()">Parse Work Experience →</button> <span id="resume-parse-status" class="text-sm text-dim"></span>`:''}</div><pre id="resume-view-${k}" style="display:none;white-space:pre-wrap;max-height:420px;overflow:auto;margin:8px 0 12px;padding:12px;font:12px/1.5 inherit;border:1px solid var(--border);border-radius:8px;background:var(--surface2)"></pre></div>`).join('');
+}
+// Parse the Full Employment History resume into Work Experience / Education proposals.
+// Never writes to the profile itself -- it only fills the Profile page's editable fields
+// for review; nothing is saved until the user clicks Save Profile there.
+function _workKey(w){return (w.company||'').trim().toLowerCase()+'|'+(w.title||'').trim().toLowerCase();}
+function mergeWorkExperienceProposal(proposed,education){
+  _profileData.work_experience=_profileData.work_experience||[];
+  const existingByKey={};
+  _profileData.work_experience.forEach(w=>{existingByKey[_workKey(w)]=w;});
+  let added=0,updated=0;
+  proposed.forEach(p=>{
+    const key=_workKey(p);
+    const match=existingByKey[key];
+    if(match){
+      const before=JSON.stringify({title:match.title,company:match.company,company_short:match.company_short,location:match.location,start:match.start,end:match.end,current:match.current,description:match.description});
+      const after=JSON.stringify({title:p.title,company:p.company,company_short:p.company_short,location:p.location,start:p.start,end:p.end,current:p.current,description:p.description});
+      Object.assign(match,p);
+      if(before!==after){match._updated=true;updated++;}
+    }else{
+      p._new=true;
+      _profileData.work_experience.unshift(p);
+      existingByKey[key]=p;
+      added++;
+    }
+  });
+  renderWorkList(_profileData.work_experience);
+  let eduNote='';
+  if(education&&(education.school||education.degree)){
+    const curSchool=document.getElementById('edu-school').value,curDegree=document.getElementById('edu-degree').value;
+    const eduChanged=curSchool!==education.school||curDegree!==education.degree||document.getElementById('edu-major').value!==education.major||document.getElementById('edu-gradyear').value!==education.grad_year||document.getElementById('edu-completed').checked!==education.completed;
+    if(eduChanged){
+      const apply=(!curSchool&&!curDegree)||confirm('Your resume\'s Education section differs from what\'s saved in your profile:\n\n'+education.school+' -- '+education.degree+(education.major?', '+education.major:'')+' ('+(education.completed?'completed':'expected')+' '+education.grad_year+')\n\nReplace the saved Education section with this? (Not saved until you click Save Profile.)');
+      if(apply){
+        document.getElementById('edu-school').value=education.school;
+        document.getElementById('edu-degree').value=education.degree;
+        document.getElementById('edu-major').value=education.major;
+        document.getElementById('edu-gradyear').value=education.grad_year;
+        document.getElementById('edu-completed').checked=education.completed;
+        eduNote=', Education section updated';
+      }
+    }
+  }
+  return added+' new role(s), '+updated+' updated role(s)'+eduNote+' -- review below, then click Save Profile to keep your changes.';
+}
+async function parseWorkExperienceFromResume(){
+  if(!confirm('Parse your Full Employment History resume into Work Experience / Education entries?\n\nThis fills in the Profile page for you to review and edit -- nothing is saved until you click Save Profile there.'))return;
+  const statusEl=document.getElementById('resume-parse-status');
+  if(statusEl){statusEl.textContent='Parsing...';statusEl.style.color='var(--text-dim)';}
+  try{
+    const r=await api('/api/profile/extract-from-resume',{method:'POST'});
+    const summary=mergeWorkExperienceProposal(r.work_experience||[],r.education||null);
+    if(statusEl){statusEl.textContent='Parsed ✓';statusEl.style.color='var(--green)';}
+    showSettingsPage('profile');
+    alert(summary);
+  }catch(e){
+    if(statusEl){statusEl.textContent='Failed: '+e.message;statusEl.style.color='var(--red)';}
+    else alert('Parse failed: '+e.message);
+  }
 }
 // View an uploaded resume's stored text
 async function toggleResumeView(k){
