@@ -31,8 +31,10 @@ from typing import Literal, Optional
 import httpx
 from fastapi import Depends, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
+from starlette.background import BackgroundTask
 import invites
 import local_users
+import transactional_email
 from models import AgentEvent, AgentEventType, User
 
 DATA_DIR = Path(os.environ.get("JSHQ_DATA_DIR", "/app/data"))
@@ -410,11 +412,12 @@ def _unsign(signed: str, secret: str) -> Optional[str]:
     return value
 
 
-def set_session_cookie(response, user_id: str, email: str, name: str, secure: bool = False) -> None:
+def set_session_cookie(response, user_id: str, email: str, name: str, secure: bool = False,
+                       *, version: int | None = None) -> None:
     secret = get_session_secret()
-    safe_name = name.replace("|", " ").replace("\n", " ").strip()
-    safe_email = email.replace("|", "").replace("\n", "").strip()
-    payload = f"{user_id}|{safe_email}|{safe_name}"
+    if version is None and local_users.is_local_id(user_id):
+        version = local_users.session_version(user_id)
+    payload = json.dumps([user_id, email, name, version, int(time.time()) + COOKIE_MAX_AGE])
     signed = _sign(payload, secret)
     response.set_cookie(
         COOKIE_NAME, signed,
@@ -434,8 +437,14 @@ def get_session_from_cookie(request: Request) -> Optional[dict]:
         payload = _unsign(signed, secret)
         if not payload:
             return None
-        user_id, email, name = payload.split("|", 2)
-        return {"user_id": user_id, "email": email, "name": name}
+        if payload.startswith("["):
+            user_id, email, name, version, expires = json.loads(payload)
+            if expires <= time.time():
+                return None
+        else:
+            user_id, email, name = payload.split("|", 2)
+            version = 0
+        return {"user_id": user_id, "email": email, "name": name, "session_version": version}
     except Exception:
         return None
 
@@ -494,7 +503,10 @@ async def get_discovery_for_issuer(issuer: str) -> dict:
 def session_is_valid(session: dict) -> bool:
     """A local user's session dies with their account; OIDC sessions are provider-managed."""
     uid = session["user_id"]
-    return not local_users.is_local_id(uid) or local_users.exists(uid)
+    if not local_users.is_local_id(uid):
+        return True
+    version = local_users.session_version(uid)
+    return version is not None and version == session.get("session_version", 0)
 
 
 def require_admin(user: User) -> User:
@@ -541,7 +553,8 @@ async def local_login_handler(request: Request):
     if not user:
         raise HTTPException(401, "Incorrect email or password")
     response = JSONResponse({"ok": True})
-    set_session_cookie(response, user["id"], user["email"], user["name"], secure=_is_https(request))
+    set_session_cookie(response, user["id"], user["email"], user["name"], secure=_is_https(request),
+                       version=user["session_version"])
     return response
 
 
@@ -919,7 +932,8 @@ async def social_callback_handler(request: Request, provider: str):
         set_admin_user_id(account["id"])
 
     secure = _is_https(request)
-    response = RedirectResponse("/", status_code=302)
+    background = BackgroundTask(transactional_email.welcome, account) if account.get("created") else None
+    response = RedirectResponse("/", status_code=302, background=background)
     set_session_cookie(response, account["id"], account["email"], account["name"], secure=secure)
     return response
 

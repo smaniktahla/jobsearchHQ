@@ -20,6 +20,8 @@ import time
 from pathlib import Path
 from typing import Optional
 
+from account_store_lock import locked
+
 DATA_DIR = Path(os.environ.get("JSHQ_DATA_DIR", "/app/data"))
 USERS_PATH = DATA_DIR / "users.json"
 
@@ -108,7 +110,7 @@ def _public(u: dict) -> dict:
     }
 
 
-def _norm_email(email: str) -> str:
+def normalize_email(email: str) -> str:
     return (email or "").strip().lower()
 
 
@@ -116,13 +118,13 @@ def _norm_email(email: str) -> str:
 
 def create_user(name: str, email: str, password: str) -> dict:
     name = (name or "").strip()
-    email = _norm_email(email)
+    email = normalize_email(email)
     if not name:
         raise UserError("Name is required")
     if "@" not in email or "|" in email:
         raise UserError("Enter a valid email address")
     validate_password(password)
-    with _lock:
+    with locked(USERS_PATH, _lock):
         users = _load()
         if any(u["email"] == email for u in users.values()):
             raise UserError("An account with that email already exists")
@@ -139,7 +141,7 @@ def create_user(name: str, email: str, password: str) -> dict:
 
 
 def find_by_email(email: str) -> Optional[dict]:
-    norm = _norm_email(email)
+    norm = normalize_email(email)
     if not norm:
         return None
     u = next((u for u in _load().values() if u["email"] == norm), None)
@@ -154,7 +156,7 @@ def find_by_sso(provider: str, subject: str) -> Optional[dict]:
 
 def link_sso_identity(user_id: str, provider: str, subject: str, name: str = "") -> Optional[dict]:
     link = f"{provider}:{subject}"
-    with _lock:
+    with locked(USERS_PATH, _lock):
         users = _load()
         u = users.get(user_id)
         if not u:
@@ -171,12 +173,12 @@ def link_sso_identity(user_id: str, provider: str, subject: str, name: str = "")
 
 def create_sso_user(name: str, email: str, provider: str, subject: str) -> dict:
     """Create a passwordless account linked to an external SSO provider (Google/Microsoft/GitHub)."""
-    email = _norm_email(email)
+    email = normalize_email(email)
     name = (name or "").strip() or (email.split("@")[0] if "@" in email else "User")
     if "@" not in email or "|" in email:
         raise UserError("Enter a valid email address")
     link = f"{provider}:{subject}"
-    with _lock:
+    with locked(USERS_PATH, _lock):
         users = _load()
         existing = next((u for u in users.values() if u["email"] == email), None)
         if existing:
@@ -185,7 +187,7 @@ def create_sso_user(name: str, email: str, provider: str, subject: str) -> dict:
                 links.append(link)
                 existing["sso_links"] = links
                 _save(users)
-            return _public(existing)
+            return {**_public(existing), "created": False}
         user = {
             "id": ID_PREFIX + secrets.token_hex(8),
             "email": email,
@@ -196,7 +198,7 @@ def create_sso_user(name: str, email: str, provider: str, subject: str) -> dict:
         }
         users[user["id"]] = user
         _save(users)
-    return _public(user)
+    return {**_public(user), "created": True}
 
 
 def has_password(user_id: str) -> bool:
@@ -213,7 +215,7 @@ def list_users() -> list:
 
 
 def delete_user(user_id: str) -> bool:
-    with _lock:
+    with locked(USERS_PATH, _lock):
         users = _load()
         if user_id not in users:
             return False
@@ -222,14 +224,62 @@ def delete_user(user_id: str) -> bool:
     return True
 
 
-def set_password(user_id: str, password: str) -> None:
+def _replace_password(user: dict, password: str) -> None:
+    user["pw_hash"] = hash_password(password)
+    user["session_version"] = user.get("session_version", 0) + 1
+    user["password_changed_at"] = int(time.time())
+    user.pop("password_reset", None)
+
+
+def session_version(user_id: str) -> int | None:
+    user = _load().get(user_id)
+    return user.get("session_version", 0) if user else None
+
+
+def set_password(user_id: str, password: str, *, current_password: str | None = None) -> dict:
     validate_password(password)
-    with _lock:
+    with locked(USERS_PATH, _lock):
         users = _load()
-        if user_id not in users:
+        user = users.get(user_id)
+        if not user:
             raise UserError("User not found")
-        users[user_id]["pw_hash"] = hash_password(password)
+        if current_password is not None and not verify_password(current_password, user.get("pw_hash", "")):
+            raise PermissionError("Current password is incorrect")
+        _replace_password(user, password)
         _save(users)
+    return _public(user)
+
+
+def issue_password_reset(user_id: str, ttl: int) -> str | None:
+    with locked(USERS_PATH, _lock):
+        users = _load()
+        user = users.get(user_id)
+        if not user or not user.get("pw_hash"):
+            return None
+        token = secrets.token_urlsafe(32)
+        user["password_reset"] = {
+            "purpose": "password_reset",
+            "digest": hashlib.sha256(token.encode()).hexdigest(),
+            "expires_at": int(time.time()) + ttl,
+        }
+        _save(users)
+    return token
+
+
+def redeem_password_reset(token: str, password: str) -> dict | None:
+    validate_password(password)
+    digest = hashlib.sha256(token.encode()).hexdigest()
+    with locked(USERS_PATH, _lock):
+        users = _load()
+        now = int(time.time())
+        for user in users.values():
+            reset = user.get("password_reset", {})
+            if (user.get("pw_hash") and reset.get("purpose") == "password_reset"
+                    and reset["expires_at"] > now and hmac.compare_digest(reset["digest"], digest)):
+                _replace_password(user, password)
+                _save(users)
+                return _public(user)
+    return None
 
 
 def check_password(user_id: str, password: str) -> bool:
@@ -249,15 +299,15 @@ def authenticate(email: str, password: str, client: str = "") -> Optional[dict]:
 
     Raises UserError when the caller has failed too many times recently.
     """
-    email = _norm_email(email)
+    email = normalize_email(email)
     key = f"{client}|{email}"
     if throttled(key):
         raise UserError("Too many failed attempts — wait a few minutes and try again")
     user = next((u for u in _load().values() if u["email"] == email), None)
     pw_hash = (user.get("pw_hash") if user else "") or _DUMMY_HASH
-    ok = bool(user and user.get("pw_hash")) and verify_password(password, pw_hash)
+    ok = verify_password(password, pw_hash) and bool(user and user.get("pw_hash"))
     if user and ok:
         _failures.pop(key, None)
-        return _public(user)
+        return {**_public(user), "session_version": user.get("session_version", 0)}
     _failures.setdefault(key, []).append(time.time())
     return None
