@@ -274,3 +274,28 @@ def test_expired_confirmation_and_revocation(client, monkeypatch):
         ).status_code
         == 400
     )
+
+
+def test_automatic_import_and_replay_do_not_consume_ai_budget(client, monkeypatch):
+    import ai_router
+    import quotas
+
+    def unexpected_call(*args, **kwargs):
+        pytest.fail("Automatic inbox workflow attempted AI")
+
+    monkeypatch.setattr(ai_router, "chat", unexpected_call)
+    before = quotas.set_user_limits(
+        "alice", daily_score_limit=1, daily_resume_limit=1, daily_cover_letter_limit=1
+    )
+    addr = provision(client)
+    client.post(ROOT + "/settings", json={"auto_import": True})
+    event = report(addr)
+    assert submit(client, event) == 204
+    assert store.work_once()
+    assert messages(client)[0]["imported"] == 1
+    assert submit(client, event) == 204
+    assert not store.work_once()
+    assert quotas.get_usage("alice") == before
+    with store.transaction() as db:
+        used = dict(db.execute("SELECT kind,sum(n) FROM counters WHERE uid='alice' GROUP BY kind"))
+        assert (used["messages"], used["imports"], used["replay"]) == (1, 1, 1)

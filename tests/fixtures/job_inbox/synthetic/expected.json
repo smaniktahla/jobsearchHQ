@@ -1,0 +1,405 @@
+{
+  "linkedin_daily": {
+    "state": "ok",
+    "candidates": [
+      {
+        "title": "Buyer",
+        "company": "North Demo",
+        "url": "https://www.linkedin.com/jobs/view/101",
+        "source": "linkedin",
+        "description_kind": "none"
+      },
+      {
+        "title": "Analyste",
+        "company": "Équipe Démo",
+        "url": "https://www.linkedin.com/jobs/view/102",
+        "source": "linkedin",
+        "description_kind": "none"
+      }
+    ]
+  },
+  "linkedin_recommendations": {
+    "state": "review",
+    "candidates": [
+      {
+        "title": "Buyer",
+        "company": "North Demo",
+        "url": "https://www.linkedin.com/jobs/view/101",
+        "source": "linkedin",
+        "description_kind": "none"
+      },
+      {
+        "title": "Analyste",
+        "company": "Équipe Démo",
+        "url": "https://www.linkedin.com/jobs/view/102",
+        "source": "linkedin",
+        "description_kind": "none"
+      }
+    ]
+  },
+  "linkedin_share": {
+    "state": "review",
+    "candidates": [
+      {
+        "title": "Buyer",
+        "company": "North Demo",
+        "url": "https://www.linkedin.com/jobs/view/101",
+        "source": "linkedin",
+        "description_kind": "none"
+      }
+    ]
+  },
+  "linkedin_repeat": {
+    "state": "ok",
+    "candidates": [
+      {
+        "title": "Buyer",
+        "company": "North Demo",
+        "url": "https://www.linkedin.com/jobs/view/101",
+        "source": "linkedin",
+        "description_kind": "none"
+      },
+      {
+        "title": "Analyste",
+        "company": "Équipe Démo",
+        "url": "https://www.linkedin.com/jobs/view/102",
+        "source": "linkedin",
+        "description_kind": "none"
+      }
+    ]
+  },
+  "linkedin_missing_employer": {
+    "state": "review",
+    "candidates": [
+      {
+        "title": "Buyer",
+        "company": "",
+        "url": "https://www.linkedin.com/jobs/view/101",
+        "source": "linkedin",
+        "description_kind": "none"
+      }
+    ]
+  },
+  "gmail_forward": {
+    "state": "ok",
+    "candidates": [
+      {
+        "title": "Buyer",
+        "company": "North Demo",
+        "url": "https://www.linkedin.com/jobs/view/101",
+        "source": "linkedin",
+        "description_kind": "none"
+      },
+      {
+        "title": "Analyste",
+        "company": "Équipe Démo",
+        "url": "https://www.linkedin.com/jobs/view/102",
+        "source": "linkedin",
+        "description_kind": "none"
+      }
+    ]
+  },
+  "outlook_forward": {
+    "state": "review",
+    "candidates": [
+      {
+        "title": "Buyer",
+        "company": "North Demo",
+        "url": "https://www.linkedin.com/jobs/view/101",
+        "source": "linkedin",
+        "description_kind": "none"
+      },
+      {
+        "title": "Analyste",
+        "company": "Équipe Démo",
+        "url": "https://www.linkedin.com/jobs/view/102",
+        "source": "linkedin",
+        "description_kind": "none"
+      }
+    ]
+  },
+  "nested_inline": {
+    "state": "ok",
+    "candidates": [
+      {
+        "title": "Buyer",
+        "company": "North Demo",
+        "url": "https://www.linkedin.com/jobs/view/101",
+        "source": "linkedin",
+        "description_kind": "none"
+      },
+      {
+        "title": "Analyste",
+        "company": "Équipe Démo",
+        "url": "https://www.linkedin.com/jobs/view/102",
+        "source": "linkedin",
+        "description_kind": "none"
+      }
+    ]
+  },
+  "nested_attachment": {
+    "state": "blocked",
+    "candidates": []
+  },
+  "multipart_equivalent": {
+    "state": "ok",
+    "candidates": [
+      {
+        "title": "Buyer",
+        "company": "North Demo",
+        "url": "https://www.linkedin.com/jobs/view/101",
+        "source": "linkedin",
+        "description_kind": "none"
+      },
+      {
+        "title": "Analyste",
+        "company": "Équipe Démo",
+        "url": "https://www.linkedin.com/jobs/view/102",
+        "source": "linkedin",
+        "description_kind": "none"
+      }
+    ]
+  },
+  "multipart_placeholder": {
+    "state": "review",
+    "candidates": [
+      {
+        "title": "Buyer",
+        "company": "North Demo",
+        "url": "https://www.linkedin.com/jobs/view/101",
+        "source": "linkedin",
+        "description_kind": "none"
+      },
+      {
+        "title": "Analyste",
+        "company": "Équipe Démo",
+        "url": "https://www.linkedin.com/jobs/view/102",
+        "source": "linkedin",
+        "description_kind": "none"
+      }
+    ]
+  },
+  "multipart_nested": {
+    "state": "ok",
+    "candidates": [
+      {
+        "title": "Buyer",
+        "company": "North Demo",
+        "url": "https://www.linkedin.com/jobs/view/101",
+        "source": "linkedin",
+        "description_kind": "none"
+      },
+      {
+        "title": "Analyste",
+        "company": "Équipe Démo",
+        "url": "https://www.linkedin.com/jobs/view/102",
+        "source": "linkedin",
+        "description_kind": "none"
+      }
+    ]
+  },
+  "indeed_text": {
+    "state": "review",
+    "candidates": [
+      {
+        "title": "Buyer",
+        "company": "North Demo",
+        "url": "https://www.indeed.com/viewjob?jk=aaaa0001",
+        "source": "indeed",
+        "description_kind": "none"
+      },
+      {
+        "title": "Analyst",
+        "company": "South Demo",
+        "url": "https://www.indeed.com/viewjob?jk=bbbb0002",
+        "source": "indeed",
+        "description_kind": "none"
+      }
+    ]
+  },
+  "indeed_html": {
+    "state": "review",
+    "candidates": [
+      {
+        "title": "Buyer",
+        "company": "North Demo",
+        "url": "https://www.indeed.com/viewjob?jk=aaaa0001",
+        "source": "indeed",
+        "description_kind": "none"
+      },
+      {
+        "title": "Analyst",
+        "company": "South Demo",
+        "url": "https://www.indeed.com/viewjob?jk=bbbb0002",
+        "source": "indeed",
+        "description_kind": "none"
+      }
+    ]
+  },
+  "glassdoor_digest": {
+    "state": "review",
+    "candidates": [
+      {
+        "title": "Planner",
+        "company": "East Demo",
+        "url": "https://www.glassdoor.com/job-listing/planner-JV_KO0,7.htm?jl=201",
+        "source": "glassdoor",
+        "description_kind": "none"
+      },
+      {
+        "title": "Manager",
+        "company": "West Demo",
+        "url": "https://www.glassdoor.com/job-listing/manager-JV_KO0,7.htm?jl=202",
+        "source": "glassdoor",
+        "description_kind": "none"
+      }
+    ]
+  },
+  "ziprecruiter_alert": {
+    "state": "review",
+    "candidates": [
+      {
+        "title": "Dispatcher",
+        "company": "West Demo",
+        "url": "https://www.ziprecruiter.com/c/West-Demo/Job/Dispatcher/-in-Chicago,IL?jid=abc123",
+        "source": "ziprecruiter",
+        "description_kind": "none"
+      },
+      {
+        "title": "Technician",
+        "company": "Test Works",
+        "url": "https://www.ziprecruiter.com/jobs/test-works/technician-789",
+        "source": "ziprecruiter",
+        "description_kind": "none"
+      }
+    ]
+  },
+  "recruiter": {
+    "state": "review",
+    "candidates": [
+      {
+        "title": "Developer",
+        "company": "Demo Studio",
+        "url": "",
+        "source": "email",
+        "description_kind": "snippet"
+      }
+    ]
+  },
+  "personal_referral": {
+    "state": "review",
+    "candidates": [
+      {
+        "title": "Analyst",
+        "company": "Demo North",
+        "url": "https://careers.example.test/jobs/23",
+        "source": "careers.example.test",
+        "description_kind": "none"
+      }
+    ]
+  },
+  "recruiter_full": {
+    "state": "review",
+    "candidates": [
+      {
+        "title": "Planner",
+        "company": "Demo Works",
+        "url": "",
+        "source": "email",
+        "description_kind": "full"
+      }
+    ]
+  },
+  "recruiter_truncated": {
+    "state": "review",
+    "candidates": [
+      {
+        "title": "Planner",
+        "company": "Demo Works",
+        "url": "",
+        "source": "email",
+        "description_kind": "snippet"
+      }
+    ]
+  },
+  "long_excerpt": {
+    "state": "review",
+    "candidates": [
+      {
+        "title": "Engineer",
+        "company": "Demo Works",
+        "url": "",
+        "source": "email",
+        "description_kind": "snippet"
+      }
+    ]
+  },
+  "newsletter": {
+    "state": "junk",
+    "candidates": []
+  },
+  "unrelated": {
+    "state": "junk",
+    "candidates": []
+  },
+  "application_receipt": {
+    "state": "junk",
+    "candidates": []
+  },
+  "malformed": {
+    "state": "blocked",
+    "candidates": []
+  },
+  "unknown_alert": {
+    "state": "review",
+    "candidates": []
+  },
+  "forward_confirmation": {
+    "state": "junk",
+    "candidates": []
+  },
+  "indeed_same_listing": {
+    "state": "review",
+    "candidates": [
+      {
+        "title": "Buyer",
+        "company": "North Demo",
+        "url": "https://www.indeed.com/viewjob?jk=aaaa0001",
+        "source": "indeed",
+        "description_kind": "none"
+      }
+    ]
+  },
+  "incomplete_sections": {
+    "state": "review",
+    "candidates": [
+      {
+        "title": "Buyer",
+        "company": "North Demo",
+        "url": "",
+        "source": "email",
+        "description_kind": "snippet"
+      }
+    ]
+  },
+  "opaque_link": {
+    "state": "review",
+    "candidates": []
+  },
+  "glassdoor_junk": {
+    "state": "junk",
+    "candidates": []
+  },
+  "outlook_html_share": {
+    "state": "review",
+    "candidates": [
+      {
+        "title": "Buyer",
+        "company": "North Demo",
+        "url": "https://www.linkedin.com/jobs/view/101",
+        "source": "linkedin",
+        "description_kind": "none"
+      }
+    ]
+  }
+}

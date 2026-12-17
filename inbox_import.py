@@ -2,10 +2,9 @@
 import hashlib
 import json
 import re
-from urllib.parse import urlsplit
 from uuid import uuid4
 
-from inbox_parser import safe_url
+from inbox_parser import listing_source, safe_url
 from models import Job, IntakeSource
 import storage
 
@@ -40,13 +39,12 @@ def import_candidate(user_id: str, candidate: dict, idempotency_key: str) -> dic
     if not title or not company or (fields["url"] and not url):
         return _review()
     reviewed = candidate.get("reviewed") is True
-    source = urlsplit(url).hostname or "email"
-    if source == "www.linkedin.com":
-        source = "linkedin"
+    source = listing_source(url)
     description = fields["description"]
     if not reviewed and (candidate.get("confidence") != "high" or source != "linkedin" or description):
         return _review()
-    complete = bool(description) and candidate.get("complete") is True
+    complete = (bool(description) and candidate.get("complete") is True
+                and candidate.get("description_kind", "full") == "full")
     key = hashlib.sha256(idempotency_key.encode()).hexdigest()
     # Repeat forwards often have no listing URL. Match the same complete description
     # only, never collapse two short alerts solely by title and employer.

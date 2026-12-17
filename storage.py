@@ -302,6 +302,13 @@ def _normalize_url(url: str) -> str:
         listing = re.fullmatch(r"/(?:comm/)?jobs/view/(?:[^/]+-)?([0-9]+)/?", parts.path)
         if listing:
             return "linkedin.com/jobs/view/" + listing[1]
+    # Keep board identity stable across an alert and a previously saved posting
+    # with different slug or query decoration. Leave unrelated URLs unchanged.
+    if host in {"indeed.com", "glassdoor.com", "ziprecruiter.com"}:
+        from inbox_parser import listing_key
+        identity = listing_key("https://" + host + parts.path + "?" + parts.query)
+        if isinstance(identity, tuple):
+            return host + "/listing-id/" + identity[1]
     key = host + parts.path.rstrip("/")
     return key + ("?" + urlencode(query) if query else "")
 
