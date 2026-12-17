@@ -1,7 +1,9 @@
 import asyncio
 import contextlib
 import json
+import logging
 import os
+import sqlite3
 import threading
 import time
 from datetime import datetime, timedelta, timezone
@@ -10,7 +12,7 @@ from pathlib import Path
 from typing import Optional
 
 import uvicorn
-from fastapi import Depends, FastAPI, File, HTTPException, Request, UploadFile
+from fastapi import BackgroundTasks, Depends, FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
@@ -51,6 +53,8 @@ from auth import (
 )
 import local_users
 import invites
+import account_recovery
+import transactional_email
 from pydantic import BaseModel
 from models import (
     ReviewStatus, AgentEvent, AgentEventType, AppConfig, ApplicationResult, SubmissionRecord,
@@ -87,6 +91,25 @@ from network.api import router as network_router
 from feedback import router as feedback_router
 
 app = FastAPI(title="Job Search HQ", version="2.2")
+app.include_router(account_recovery.router)
+
+
+class _RedactInviteAccess(logging.Filter):
+    """Keep invite URLs and token-bearing routes out of routine access logs."""
+
+    def filter(self, record):
+        if isinstance(record.args, tuple) and len(record.args) == 5:
+            client, method, path, protocol, status = record.args
+            route = path.partition("?")[0]
+            if route.startswith(("/api/invites/", "/api/admin/invites/")):
+                record.args = (client, method, "/api/invites/[redacted]", protocol, status)
+            elif route in {"/accept-invite", "/reset-password", "/static/reset-password.html"}:
+                record.args = (client, method, route, protocol, status)
+        return True
+
+
+logging.getLogger("uvicorn.access").addFilter(_RedactInviteAccess())
+
 app.add_middleware(GZipMiddleware, minimum_size=1024)
 app.include_router(network_router)
 app.include_router(feedback_router)
@@ -231,9 +254,10 @@ class AdminSetup(BaseModel):
 
 
 @app.post("/api/setup/admin")
-async def create_first_admin(data: AdminSetup, request: Request):
+async def create_first_admin(data: AdminSetup, request: Request, tasks: BackgroundTasks):
     """Create the first admin account and sign them in. Refuses once an admin exists."""
     user = bootstrap_admin(data.name, data.email, data.password, data.setup_token)
+    tasks.add_task(transactional_email.welcome, user)
     response = JSONResponse({"ok": True})
     set_session_cookie(response, user["id"], user["email"], user["name"], secure=_is_https(request))
     return response
@@ -275,12 +299,15 @@ def admin_list_users(user: User = Depends(get_current_user)):
 
 
 @app.post("/api/admin/users")
-def admin_create_user(data: NewUser, user: User = Depends(get_current_user)):
+def admin_create_user(data: NewUser, tasks: BackgroundTasks, user: User = Depends(get_current_user)):
     require_admin(user)
     try:
-        return local_users.create_user(data.name, data.email, data.password)
+        account = local_users.create_user(data.name, data.email, data.password)
     except local_users.UserError as exc:
         raise HTTPException(400, str(exc)) from exc
+
+    tasks.add_task(transactional_email.welcome, account)
+    return account
 
 
 @app.delete("/api/admin/users/{user_id}")
@@ -294,20 +321,40 @@ def admin_delete_user(user_id: str, user: User = Depends(get_current_user)):
 
 
 @app.post("/api/admin/users/{user_id}/password")
-def admin_reset_password(user_id: str, data: PasswordChange, user: User = Depends(get_current_user)):
+def admin_reset_password(user_id: str, data: PasswordChange, tasks: BackgroundTasks, user: User = Depends(get_current_user)):
     require_admin(user)
     try:
-        local_users.set_password(user_id, data.new_password)
+        account = local_users.set_password(user_id, data.new_password)
     except local_users.UserError as exc:
         raise HTTPException(400, str(exc)) from exc
+    tasks.add_task(account_recovery.password_changed, account)
     return {"ok": True}
 
 
 # ── Admin: invites ─────────────────────────────────────────────────────────────
 
-def _invite_link(request: Request, token: str) -> str:
-    scheme = "https" if _is_https(request) else "http"
-    return f"{scheme}://{request.url.netloc}/accept-invite?token={token}"
+def _invite_link(token: str) -> str:
+    try:
+        return f"{transactional_email.public_origin()}/accept-invite?token={token}"
+    except ValueError as exc:
+        raise HTTPException(503, "Configure the public application URL before sharing invitations") from exc
+
+
+def _send_invitation(invite: dict, link: str) -> dict:
+    reference = sha256(invite["email"].encode()).hexdigest()
+    try:
+        allowed = transactional_email.allow_attempt([
+            ("invite:global", 120, 3600), ("invite:recipient:" + reference, 3, 3600),
+        ])
+        status = transactional_email.deliver(
+            "invite", reference, invite["email"],
+            transactional_email.render(
+                "invite", link, google=is_social_provider_configured("google"), expires_at=invite["expires_at"],
+            ),
+        ) if allowed else "rate_limited"
+    except (OSError, sqlite3.Error):
+        status = "unavailable"
+    return {**invite, "link": link, "emailed": status == "submitted", "delivery_status": status}
 
 
 @app.get("/api/admin/invites")
@@ -317,41 +364,25 @@ def admin_list_invites(user: User = Depends(get_current_user)):
 
 
 @app.post("/api/admin/invites")
-def admin_create_invite(data: NewInvite, request: Request, user: User = Depends(get_current_user)):
+def admin_create_invite(data: NewInvite, user: User = Depends(get_current_user)):
     require_admin(user)
-    if any(u["email"] == data.email.strip().lower() for u in local_users.list_users()):
+    _invite_link("")
+    if local_users.find_by_email(data.email):
         raise HTTPException(400, "An account with that email already exists")
     try:
         invite = invites.create_invite(data.email, invited_by=user.id)
     except invites.InviteError as exc:
         raise HTTPException(400, str(exc)) from exc
+    return _send_invitation(invite, _invite_link(invite["token"]))
 
-    link = _invite_link(request, invite["token"])
-    config = storage.load_config(user.id)
-    try:
-        email_service.send_email(
-            config=config,
-            to=invite["email"],
-            subject="You've been invited to JobSearchHQ",
-            body=(
-                f"{user.name} invited you to JobSearchHQ.\n\n"
-                f"Set up your account: {link}\n\n"
-                "This link expires in 7 days."
-            ),
-            html_body=(
-                f"<p>{user.name} invited you to JobSearchHQ.</p>"
-                f'<p><a href="{link}" style="display:inline-block;padding:12px 22px;'
-                'background:#2563d6;color:#ffffff;text-decoration:none;border-radius:6px;'
-                'font-weight:600">Set Up Your Account</a></p>'
-                "<p>This link expires in 7 days.</p>"
-            ),
-        )
-        invite["emailed"] = True
-    except Exception:
-        # No SMTP configured, or send failed — the admin can still share the link by hand.
-        invite["emailed"] = False
-    invite["link"] = link
-    return invite
+
+@app.post("/api/admin/invites/{token}/resend")
+def admin_resend_invite(token: str, user: User = Depends(get_current_user)):
+    require_admin(user)
+    invite = invites.get_invite(token)
+    if not invite or local_users.find_by_email(invite["email"]):
+        raise HTTPException(404, "No pending invitation")
+    return _send_invitation(invite, _invite_link(token))
 
 
 @app.delete("/api/admin/invites/{token}")
@@ -372,16 +403,15 @@ async def get_invite(token: str):
 
 
 @app.post("/api/invites/{token}/accept")
-async def accept_invite(token: str, data: InviteAccept, request: Request):
+def accept_invite(token: str, data: InviteAccept, request: Request, tasks: BackgroundTasks):
     """Public: the invited person sets their own name/password and is signed in."""
-    invite = invites.get_invite(token)
-    if not invite:
-        raise HTTPException(404, "This invite is invalid or has expired")
     try:
-        new_user = local_users.create_user(data.name, invite["email"], data.password)
+        new_user = invites.accept_local(token, data.name, data.password)
     except local_users.UserError as exc:
         raise HTTPException(400, str(exc)) from exc
-    invites.revoke_invite(token)
+    if not new_user:
+        raise HTTPException(404, "This invite is invalid or has expired")
+    tasks.add_task(transactional_email.welcome, new_user)
     response = JSONResponse({"ok": True})
     set_session_cookie(
         response, new_user["id"], new_user["email"], new_user["name"], secure=_is_https(request),
@@ -393,19 +423,20 @@ async def accept_invite(token: str, data: InviteAccept, request: Request):
 async def serve_accept_invite(token: str = ""):
     if not token or not invites.get_invite(token):
         return RedirectResponse("/auth/login")
-    return FileResponse("static/accept-invite.html")
+    return FileResponse("static/accept-invite.html", headers=account_recovery.HEADERS)
 
 
 @app.post("/api/auth/password")
-def change_own_password(data: PasswordChange, user: User = Depends(get_current_user)):
+def change_own_password(data: PasswordChange, tasks: BackgroundTasks, user: User = Depends(get_current_user)):
     if not local_users.is_local_id(user.id) or not local_users.has_password(user.id):
         raise HTTPException(400, "Your sign-in is managed by your SSO provider")
-    if not local_users.check_password(user.id, data.current_password):
-        raise HTTPException(403, "Current password is incorrect")
     try:
-        local_users.set_password(user.id, data.new_password)
+        account = local_users.set_password(user.id, data.new_password, current_password=data.current_password)
+    except PermissionError as exc:
+        raise HTTPException(403, str(exc)) from exc
     except local_users.UserError as exc:
         raise HTTPException(400, str(exc)) from exc
+    tasks.add_task(account_recovery.password_changed, account)
     return {"ok": True}
 
 

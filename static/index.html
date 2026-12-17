@@ -2106,7 +2106,7 @@ async function saveProfile(btn){
 function setStatus(id,msg,ok){const el=document.getElementById(id);el.textContent=msg;el.style.color=ok?'var(--green)':'var(--red)'}
 async function changeOwnPassword(){
   try{await api('/api/auth/password',{method:'POST',body:{current_password:document.getElementById('pw-current').value,new_password:document.getElementById('pw-new').value}});
-    setStatus('pw-status','Password updated',true);document.getElementById('pw-current').value='';document.getElementById('pw-new').value=''}
+    window.location.assign('/auth/login')}
   catch(e){setStatus('pw-status',e.message,false)}
 }
 async function loadUsers(){
@@ -2130,16 +2130,23 @@ async function deleteUser(id){
 }
 async function loadInvites(){
   const list=await api('/api/admin/invites').catch(()=>[]);
-  document.getElementById('invites-list').innerHTML=list.map(i=>`<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid var(--border)"><span>${esc(i.email)} <span style="color:var(--text-dim);font-size:11px">pending, expires ${new Date(i.expires_at*1000).toLocaleDateString()}</span></span><button class="btn btn-ghost btn-sm" onclick="revokeInvite('${i.token}')">Revoke</button></div>`).join('')||'<span style="color:var(--text-dim)">No pending invites</span>';
+  document.getElementById('invites-list').innerHTML=list.map(i=>`<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid var(--border)"><span>${esc(i.email)} <span style="color:var(--text-dim);font-size:11px">pending, expires ${new Date(i.expires_at*1000).toLocaleDateString()}</span></span><span><button class="btn btn-ghost btn-sm" onclick="resendInvite('${i.token}')">Resend</button> <button class="btn btn-ghost btn-sm" onclick="revokeInvite('${i.token}')">Revoke</button></span></div>`).join('')||'<span style="color:var(--text-dim)">No pending invites</span>';
 }
 async function sendInvite(){
   const email=document.getElementById('inv-email').value;
   try{
     const inv=await api('/api/admin/invites',{method:'POST',body:{email}});
     document.getElementById('inv-email').value='';
-    setStatus('invites-status',inv.emailed?`Invite emailed to ${inv.email}`:`Couldn't send the email — share this link yourself: ${inv.link}`,true);
+    setStatus('invites-status',inv.emailed?`Invitation submitted for delivery to ${inv.email}`:`Email ${inv.delivery_status}. Share this link manually: ${inv.link}`,true);
     loadInvites();
   }catch(e){setStatus('invites-status',e.message,false)}
+}
+// Author: Codex
+async function resendInvite(token){
+  try {
+    const invite=await api('/api/admin/invites/'+token+'/resend',{method:'POST'});
+    setStatus('invites-status',invite.emailed?'Invitation submitted for delivery':`Email ${invite.delivery_status}. Share this link manually: ${invite.link}`,invite.emailed);
+  } catch(e) { setStatus('invites-status',e.message,false); }
 }
 async function revokeInvite(token){
   if(!confirm('Revoke this invite? The link will stop working.'))return;

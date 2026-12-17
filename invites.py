@@ -15,6 +15,9 @@ import threading
 import time
 from pathlib import Path
 
+from account_store_lock import locked
+import local_users
+
 DATA_DIR = Path(os.environ.get("JSHQ_DATA_DIR", "/app/data"))
 INVITES_PATH = DATA_DIR / "invites.json"
 
@@ -64,10 +67,10 @@ def create_invite(email: str, invited_by: str) -> dict:
     email = _norm_email(email)
     if "@" not in email or "|" in email:
         raise InviteError("Enter a valid email address")
-    with _lock:
+    with locked(INVITES_PATH, _lock):
         invites = _load()
         for inv in invites.values():
-            if inv["email"] == email:
+            if inv["email"] == email and inv["expires_at"] > int(time.time()):
                 raise InviteError("There's already a pending invite for that email")
         now = int(time.time())
         token = secrets.token_urlsafe(TOKEN_BYTES)
@@ -84,7 +87,7 @@ def create_invite(email: str, invited_by: str) -> dict:
 
 def list_invites() -> list:
     now = int(time.time())
-    with _lock:
+    with locked(INVITES_PATH, _lock):
         invites = _load()
         live = {t: inv for t, inv in invites.items() if inv["expires_at"] > now}
         if len(live) != len(invites):
@@ -103,7 +106,7 @@ def get_invite(token: str) -> dict | None:
 
 
 def revoke_invite(token: str) -> bool:
-    with _lock:
+    with locked(INVITES_PATH, _lock):
         invites = _load()
         if token not in invites:
             return False
@@ -118,7 +121,7 @@ def consume_invite_for_email(email: str, token: str = "") -> dict | None:
     if not norm:
         return None
     now = int(time.time())
-    with _lock:
+    with locked(INVITES_PATH, _lock):
         invites = _load()
         match_token = None
         if token:
@@ -135,3 +138,16 @@ def consume_invite_for_email(email: str, token: str = "") -> dict | None:
         inv = invites.pop(match_token)
         _save(invites)
         return _public(match_token, inv)
+
+
+def accept_local(token: str, name: str, password: str) -> dict | None:
+    """Serialize local acceptance, SSO consumption, and revocation."""
+    with locked(INVITES_PATH, _lock):
+        records = _load()
+        invite = records.get(token)
+        if not invite or invite["expires_at"] <= int(time.time()):
+            return None
+        account = local_users.create_user(name, invite["email"], password)
+        del records[token]
+        _save(records)
+    return account
