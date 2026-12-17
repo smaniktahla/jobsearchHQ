@@ -4,6 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Job Search Command Center</title>
+<!-- Author: Codex -->
+<link rel="icon" href="/static/favicon.ico" sizes="any">
 <script src="/static/theme.js"></script>
 <style>
 #view-network .card{margin-top:16px}#view-network button:disabled{opacity:.45;cursor:not-allowed}#view-network h1{margin-bottom:8px}#network-status{margin:12px 0;color:var(--accent)}#network-editor::backdrop{background:rgba(0,0,0,.65)}
@@ -133,12 +135,13 @@ input,textarea,select{background:var(--surface2);border:1px solid var(--border);
 @media(max-width:1099px){.help-backdrop.show{display:block;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:75}}
 @media(prefers-reduced-motion:reduce){.help-drawer,.help-drawer.open{transition:none}}
 @media print{.help-drawer,.help-backdrop,.nav-item-help{display:none !important}body.help-open .main{margin-right:0}}
+.logo img{vertical-align:middle;margin-right:6px;border-radius:6px}
 </style>
 </head>
 <body>
 <div class="mobile-topbar">
   <button class="hamburger-btn" onclick="toggleSidebar()" aria-label="Menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></svg></button>
-  <div class="logo">Job Search HQ</div>
+  <div class="logo"><img src="/static/logo.png" alt="" width="32" height="32"> Job Search HQ</div>
   <button class="hamburger-btn" id="help-topbar-btn" style="margin-left:auto;font-weight:700;font-size:18px;width:32px;justify-content:center" onclick="helpToggle()" aria-label="Help for this page" aria-controls="help-drawer">?</button>
 </div>
 <div id="sidebar-backdrop" class="sidebar-backdrop" onclick="closeSidebar()"></div>
@@ -162,7 +165,7 @@ input,textarea,select{background:var(--surface2);border:1px solid var(--border);
 <div id="help-backdrop" class="help-backdrop" onclick="helpClose()"></div>
 <div class="app">
 <nav class="sidebar" id="sidebar">
-  <div class="logo">Job Search HQ</div>
+  <div class="logo"><img src="/static/logo.png" alt="" width="32" height="32"> Job Search HQ</div>
   <div class="nav-item active" data-view="dashboard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>Dashboard</div>
   <div class="nav-item" data-view="add"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>Add Job</div>
   <div class="nav-item" data-view="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>Search Boards</div>
