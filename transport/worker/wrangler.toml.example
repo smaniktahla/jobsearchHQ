@@ -1,0 +1,51 @@
+# Author: Claude (Claude Code on AI1). Staging-only Cloudflare Worker config template.
+#
+# This is a template, not a live deployment. No wrangler command in this
+# file has been run against a real Cloudflare account or zone as part of
+# this work order. Copy to wrangler.toml only when a domain decision and
+# DNS change have been separately approved, and fill in the placeholders.
+#
+# Do NOT put secrets in this file or in wrangler.toml. Secrets are set with
+# `wrangler secret put JSHQ_RELAY_SECRET` (and, if ever needed, via Worker
+# secret bindings), never as plaintext vars here or committed to the repo.
+
+name = "jshq-inbound-relay-staging"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+# Routing: bind this Worker to Email Routing on a DEDICATED inbound
+# subdomain only, e.g. "inbound.jobsearchhq.example.com" -- never the
+# apex/root domain, so existing root MX/SPF/DKIM/DMARC and Brevo's outbound
+# configuration are untouched. See docs/inbound-email-transport-rd.md
+# section "DNS change plan" before adding real [[send_email]] / routing
+# config here.
+#
+# [[routes]]
+# pattern = "*@inbound.jobsearchhq.example.com"
+# zone_name = "jobsearchhq.example.com"
+# IMPORTANT: Email Routing catch-all rules are apex-only. A subdomain can
+# only take *literal* (exact-address) rules via the Rules API -- there is
+# no wildcard matcher for a subdomain. Plan per-tenant literal rule
+# provisioning (automatable via API) rather than assuming a true catch-all
+# here. See docs/inbound-email-transport-rd.md section 4.
+
+[vars]
+# RELAY_BASE_URL must point at transport/relay_service.py's deployment,
+# reachable only from Cloudflare (e.g. via Cloudflare Tunnel or an
+# allowlisted ingress), never a public unauthenticated endpoint.
+RELAY_BASE_URL = "https://staging-relay.internal.example.invalid"
+
+# Secrets (set via `wrangler secret put <NAME>`, never written here):
+#   JSHQ_RELAY_SECRET  -- shared with relay_service.py's JSHQ_RELAY_SECRET env var
+
+# Optional durable-retry path (Workers Paid; NOT enabled by default --
+# "no paid subscriptions" per this task's constraints). Uncomment only
+# after that tradeoff is separately approved.
+# [[queues.producers]]
+# queue = "jshq-inbound-retry"
+# binding = "RETRY_QUEUE"
+#
+# [[queues.consumers]]
+# queue = "jshq-inbound-retry"
+# max_retries = 5
+# max_batch_size = 10
