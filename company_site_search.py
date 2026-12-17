@@ -282,6 +282,7 @@ def _search_one_site(
                     raw_jd=job.raw_jd,
                     pay_range=job.pay_range,
                     market_lane=MarketLane.CONTRACT,
+                    search_term=search_term,
                     notes=" | ".join(p for p in [
                         "Source: company site",
                         f"Career site: {site.url}",

@@ -12,6 +12,7 @@ backend is "api", or Ollama when backend is "local".
 import json
 import logging
 import os
+from datetime import date
 import httpx
 import anthropic
 from models import Job, ScoreBreakdown, CoverLetter, MarketLane, AppConfig
@@ -138,14 +139,30 @@ def safe_int(val, default=0) -> int:
 
 # === SCORING ===
 
+# Added to scope_impact's rubric line when AppConfig.experience_level says the candidate is
+# explicitly targeting internships/entry-level roles, so that level is scored as the ideal
+# match instead of inferred as "too junior" from a thin or education-only work history.
+STAGE_GUIDANCE = {
+    "student_intern": (
+        " This candidate is a student / early-career candidate whose explicit target is internships "
+        'and entry-level roles -- that level IS the ideal match (3/3) for them, not a downgrade. Do not '
+        'score an internship or entry-level posting as "too junior" for this candidate.'
+    ),
+}
+
 SCORING_SYSTEM_PROMPT = """You are a job search scoring assistant. You evaluate job descriptions against a candidate's background and return structured scores.
+
+Today's date is {today}. A date in the candidate's background on or after today (e.g. an expected
+graduation date, an in-progress certification) describes something still in progress -- treat a
+degree or credential dated that way as currently being pursued, not as finished or as an unaddressed
+requirement.
 
 CANDIDATE BACKGROUND:
 {full_history}
 
 SCORING RUBRIC:
 - skills_match (0-4): How well do the candidate's hard skills match the JD requirements? 4 = near-perfect overlap, 0 = completely different domain.
-- scope_impact (0-3): Does the role's seniority, scope, and leadership expectations match the candidate's level? 3 = ideal match, 0 = way too junior or senior.
+- scope_impact (0-3): Does the role's seniority, scope, and leadership expectations match the candidate's level? 3 = ideal match, 0 = way too junior or senior. If the user message states the search term the candidate used to find this job, treat it as the candidate's own stated intent for THIS job: a term like "intern" or "entry level" means junior scope is the goal, not a downgrade; a term like "director" or "lead" means senior scope is the goal. Weigh that over an inference from general work history.{stage_guidance}
 - pay_alignment (0-2): Your best estimate, based on the stated or inferred pay range vs the candidate pay targets below. 2 = within range, 1 = close, 0 = way off or unstated. This is a fallback only: whenever the JD states or clearly implies a number, extraction (below) takes over and this estimate is not used.
 
 Also extract the JD's actual pay, regardless of which lane it belongs to:
@@ -199,14 +216,19 @@ def score_job(job: Job, user_id: str = None) -> ScoreBreakdown:
 
     lane_list = lanes.available(user_id, config)
     system = SCORING_SYSTEM_PROMPT.format(
+        today=date.today().isoformat(),
         resume_lanes=lanes.prompt_block(lane_list),
         lane_keys=lanes.keys_for_schema(lane_list),
         full_history=full_history,
         pay_targets=lanes.pay_prompt_block(config, lane_list),
         deal_breakers=", ".join(config.deal_breakers) or "none specified",
+        stage_guidance=STAGE_GUIDANCE.get(getattr(config, "experience_level", "experienced"), ""),
     )
 
-    user_msg = f"Score this job description:\n\n{job.raw_jd}"
+    search_term_note = (
+        f'The candidate found this job by searching for: "{job.search_term}"\n\n' if job.search_term else ""
+    )
+    user_msg = f"{search_term_note}Score this job description:\n\n{job.raw_jd}"
 
     # Ollama benefits from a schema reminder at the end of the user message
     if getattr(config, "fast_provider", "") == "ollama":

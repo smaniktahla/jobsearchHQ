@@ -217,6 +217,11 @@ class Job(BaseModel):
     search_pipeline_id: str = ""
     search_pipeline_name: str = ""
     search_pipeline_resume_lane: str = ""
+    # The job title/keywords the user actually searched with to find this posting (board
+    # scrapes and company-site search only; blank for manual paste, LinkedIn email intake,
+    # etc.). Fed to scoring.py as a signal of the user's own intent for this specific job,
+    # distinct from search_pipeline_name which is the scheduled track's display label.
+    search_term: str = ""
     resume_lane_override: str = ""   # manual resume lane (director/base/contract); blank = use the scorer's
     status: JobStatus = JobStatus.NEW
     score: Optional[ScoreBreakdown] = None          # latest MODEL score (never edited by the user's override)
@@ -566,6 +571,12 @@ class AppConfig(BaseModel):
     # Scoring targets, per resume lane (see lanes.py). 0 = not set. New accounts
     # start with no personal data at all (see storage.load_config).
     resume_lane_pay: dict[str, LanePayTarget] = {}
+    # "experienced" (default): scope_impact judges fit against the candidate's full-time
+    # work history as usual. "student_intern": the candidate is a student/early-career
+    # candidate targeting internships and entry-level roles, so scoring.py tells the
+    # model that level IS the ideal match instead of inferring "too junior" from a thin
+    # or education-only work history.
+    experience_level: str = "experienced"
     # False only for accounts that have not finished the first-login setup wizard.
     # Existing config files predate the field, so they default to "done".
     onboarding_completed: bool = True
