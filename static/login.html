@@ -15,7 +15,9 @@
 *{margin:0;padding:0;box-sizing:border-box}
 body{font-family:'Inter',-apple-system,sans-serif;background:var(--bg);color:var(--text);min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px}
 .card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:40px;width:100%;max-width:520px}
-.logo{font-size:13px;font-weight:700;color:var(--accent);letter-spacing:1px;text-transform:uppercase;margin-bottom:8px}
+.logo{display:inline-flex;align-items:center;gap:12px;margin-bottom:16px;font-size:14px;font-weight:700;color:var(--accent);text-decoration:none}
+.logo:hover span{text-decoration:underline}
+.logo img{display:block;flex:none;border-radius:8px}
 h1{font-size:22px;font-weight:700;margin-bottom:6px}
 .subtitle{font-size:14px;color:var(--text-dim);margin-bottom:20px;line-height:1.5}
 .form-group{margin-bottom:20px}
@@ -35,12 +37,14 @@ input:focus{outline:none;border-color:var(--accent)}
 .sso svg{width:18px;height:18px;flex-shrink:0}
 .sso-list{display:flex;flex-direction:column;gap:8px}
 .hint a{color:var(--accent)}
-.logo img{vertical-align:middle;margin-right:6px;border-radius:6px}
 </style>
 </head>
 <body>
 <div class="card">
-  <div class="logo"><img src="/static/logo.png" alt="" width="32" height="32"> Job Search HQ</div>
+  <a class="logo" href="https://ninjamonkey.dev/jobsearchhq/">
+    <img src="/static/logo.png" alt="" width="96" height="96">
+    <span>Back to Job Search HQ</span>
+  </a>
   <h1>Sign in</h1>
   <p class="subtitle" style="margin-bottom:24px">Welcome back.</p>
   <form id="login-form">
