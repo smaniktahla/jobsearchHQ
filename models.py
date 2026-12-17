@@ -571,7 +571,7 @@ class AppConfig(BaseModel):
     # candidate targeting internships and entry-level roles, so scoring.py tells the
     # model that level IS the ideal match instead of inferring "too junior" from a thin
     # or education-only work history.
-    candidate_stage: str = "experienced"
+    experience_level: str = "experienced"
     # False only for accounts that have not finished the first-login setup wizard.
     # Existing config files predate the field, so they default to "done".
     onboarding_completed: bool = True

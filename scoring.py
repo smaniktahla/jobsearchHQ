@@ -139,7 +139,7 @@ def safe_int(val, default=0) -> int:
 
 # === SCORING ===
 
-# Added to scope_impact's rubric line when AppConfig.candidate_stage says the candidate is
+# Added to scope_impact's rubric line when AppConfig.experience_level says the candidate is
 # explicitly targeting internships/entry-level roles, so that level is scored as the ideal
 # match instead of inferred as "too junior" from a thin or education-only work history.
 STAGE_GUIDANCE = {
@@ -222,7 +222,7 @@ def score_job(job: Job, user_id: str = None) -> ScoreBreakdown:
         full_history=full_history,
         pay_targets=lanes.pay_prompt_block(config, lane_list),
         deal_breakers=", ".join(config.deal_breakers) or "none specified",
-        stage_guidance=STAGE_GUIDANCE.get(getattr(config, "candidate_stage", "experienced"), ""),
+        stage_guidance=STAGE_GUIDANCE.get(getattr(config, "experience_level", "experienced"), ""),
     )
 
     user_msg = f"Score this job description:\n\n{job.raw_jd}"
