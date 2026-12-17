@@ -88,6 +88,8 @@ from intake import process_intake
 import jd_cleanup
 import job_liveness
 import resume_extraction
+import inbox_api
+import inbox_store
 
 from network.api import router as network_router
 from feedback import router as feedback_router
@@ -115,6 +117,7 @@ logging.getLogger("uvicorn.access").addFilter(_RedactInviteAccess())
 app.add_middleware(GZipMiddleware, minimum_size=1024)
 app.include_router(network_router)
 app.include_router(feedback_router)
+app.include_router(inbox_api.router)
 
 
 # ── Lifecycle ──────────────────────────────────────────────────────────────────
@@ -124,6 +127,8 @@ def on_startup():
     storage.ensure_dirs()
     docx_builder.ensure_dirs()
     scheduler.start_scheduler()
+    if inbox_store.enabled():
+        scheduler.get_scheduler().add_job(inbox_store.work_once, "interval", seconds=3, id="job_inbox", replace_existing=True, max_instances=1)
 
 
 @app.on_event("shutdown")
@@ -379,6 +384,7 @@ def admin_delete_user(user_id: str, user: User = Depends(get_current_user)):
         raise HTTPException(400, "You can't delete your own account")
     if not local_users.delete_user(user_id):
         raise HTTPException(404, "User not found")
+    inbox_store.forget(user_id)
     return {"ok": True}
 
 
