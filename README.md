@@ -8,6 +8,15 @@ Job Search HQ (JSHQ) is a self-hosted workspace for finding jobs, evaluating fit
 
 ![Stack](https://img.shields.io/badge/stack-FastAPI%20%2B%20Vanilla%20JS-blue) ![Python](https://img.shields.io/badge/python-3.11-green) ![License](https://img.shields.io/badge/license-MIT-lightgrey)
 
+<!-- Author: Codex | Contributors: Codex | Requested by: Salil | Created: 2026-12-16 | Last revised by: Codex | Status: Draft -->
+## Why I built Job Search HQ
+
+I started looking for a job in mid-2026 with a Google Sheet. At first, a row per role was plenty. Then I was digging through tabs for application links, checking whether I’d already applied, and trying to remember which version of my résumé I’d sent where.
+
+I put my AI agents to work and built Job Search HQ. I wanted one place that could find new roles, score them against my experience and what I was looking for, and draft a résumé and cover letter for each role I wanted to pursue. I also wanted to open it the next morning and know exactly what needed a follow-up.
+
+That’s the workspace you can now run for your own search. Start with the [Docker Compose quick start](#quick-start), then choose an [AI provider](#ai-providers).
+
 ## What you can do
 
 - **Find and capture jobs.** Search Indeed, LinkedIn, Google, Glassdoor, and ZipRecruiter through [JobSpy](https://github.com/speedyapply/JobSpy), add company career sites, or bring in individual jobs by URL, email, or manual entry. Manual board searches run in the background with status per board. Stop a search at any time and keep the jobs already imported.
