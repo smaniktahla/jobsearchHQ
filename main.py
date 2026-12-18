@@ -149,6 +149,7 @@ def enrich_job(job: Job) -> dict:
     d["has_resume"] = job.has_resume_file
     d["has_cover_letters"] = job.has_cover_letter_files
     d["submission_unconfirmed"] = job.submission_unconfirmed
+    d["intake_label"] = _intake_label(job)
     return d
 
 
