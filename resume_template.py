@@ -246,8 +246,9 @@ def analyze(path) -> dict:
                 break
 
     if "section" not in protos or "bullet" not in protos:
-        # Temporary diagnostic (no resume text logged, only structural
-        # shape) to debug a live rejection we can't reproduce locally.
+        # Rejected templates are deleted immediately (never written to
+        # /app/data), so without this there is no way to see what a user
+        # actually uploaded. Logs structural shape only - no resume text.
         logger.warning(
             "resume_template.analyze rejected a template: missing=%s "
             "paragraphs=%d filled=%d roles_found=%s shapes=%s",
