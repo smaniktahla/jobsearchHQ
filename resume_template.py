@@ -186,6 +186,21 @@ def _first_bold(p) -> bool:
     return bool(runs) and bool(runs[0].bold)
 
 
+LITERAL_BULLET_CHARS = ("▪", "•", "●", "◦", "‣", "♦")
+
+
+def _literal_bullet_prefix(p):
+    """A bullet typed as plain text (e.g. '▪ ') rather than Word list
+    formatting - common from Google Docs exports. The marker and its
+    separator are often split across runs, so this checks the paragraph's
+    full text rather than just the first run. Returns 'CHAR ', or None."""
+    text = p.text.lstrip()
+    for ch in LITERAL_BULLET_CHARS:
+        if text.startswith(ch):
+            return ch + " "
+    return None
+
+
 def analyze(path) -> dict:
     """Find one prototype paragraph per resume role. Raises ValueError if unusable."""
     doc = Document(str(path))
@@ -215,6 +230,20 @@ def analyze(path) -> dict:
             key = None
         if key and key not in protos:
             protos[key] = p
+
+    if "bullet" not in protos:
+        # No native Word list formatting anywhere - fall back to a bullet
+        # typed as plain text (e.g. "▪ "), a common style from Google Docs
+        # exports and some resume templates.
+        claimed = set(id(v) for v in protos.values())
+        for p in paras:
+            if not p.text.strip() or id(p) in claimed:
+                continue
+            prefix = _literal_bullet_prefix(p)
+            if prefix:
+                p._literal_bullet = prefix
+                protos["bullet"] = p
+                break
 
     if "section" not in protos:
         raise ValueError(
@@ -595,6 +624,9 @@ class _Builder:
             p.paragraph_format.tab_stops.clear_all()
             p.paragraph_format.tab_stops.add_tab_stop(Twips(self.width), WD_TAB_ALIGNMENT.RIGHT)
         p._role = role
+        literal_bullet = getattr(proto, "_literal_bullet", None)
+        if bulleted and literal_bullet:
+            self._run(p, literal_bullet)
         return p
 
     def _fmt(self, p: Paragraph, bold=None, italic=None):
