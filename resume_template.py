@@ -245,6 +245,27 @@ def analyze(path) -> dict:
                 protos["bullet"] = p
                 break
 
+    if "section" not in protos or "bullet" not in protos:
+        # Rejected templates are deleted immediately (never written to
+        # /app/data), so without this there is no way to see what a user
+        # actually uploaded. Logs structural shape only - no resume text.
+        logger.warning(
+            "resume_template.analyze rejected a template: missing=%s "
+            "paragraphs=%d filled=%d roles_found=%s shapes=%s",
+            [k for k in ("section", "bullet") if k not in protos],
+            len(paras), len(filled), sorted(protos.keys()),
+            [
+                {
+                    "len": len(p.text),
+                    "border": _has_bottom_border(p),
+                    "tab": _has_tab(p),
+                    "bold0": _first_bold(p),
+                    "numPr": bool(_numbering(p)),
+                    "literal_bullet": bool(_literal_bullet_prefix(p)),
+                }
+                for p in filled[:15]
+            ],
+        )
     if "section" not in protos:
         raise ValueError(
             "Couldn't find a section heading in that template "
