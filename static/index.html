@@ -22,6 +22,7 @@
 .btn{display:inline-flex;align-items:center;gap:6px;padding:8px 16px;border-radius:6px;font-size:13px;font-weight:500;cursor:pointer;border:none;transition:all .15s}.btn-primary{background:var(--accent);color:#fff}.btn-primary:hover{filter:brightness(1.12)}.btn-ghost{background:transparent;color:var(--text-dim);border:1px solid var(--border)}.btn-ghost:hover{color:var(--text);border-color:var(--text-dim)}.btn-sm{padding:5px 10px;font-size:12px}.btn-danger{background:var(--red);color:#fff}.btn-success{background:var(--green);color:#000}.btn-warning{background:var(--orange);color:#000}
 input,textarea,select{background:var(--surface2);border:1px solid var(--border);border-radius:6px;padding:8px 12px;color:var(--text);font-size:14px;width:100%;font-family:inherit}input:focus,textarea:focus,select:focus{outline:none;border-color:var(--accent)}textarea{resize:vertical;min-height:120px}label{font-size:13px;color:var(--text-dim);margin-bottom:4px;display:block}.form-group{margin-bottom:16px}
 .table-wrap{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:13px}th{text-align:left;padding:10px 12px;color:var(--text-dim);font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.5px;border-bottom:1px solid var(--border)}td{padding:10px 12px;border-bottom:1px solid var(--border)}tr:hover td{background:var(--surface2)}tr{cursor:pointer}
+.col-draggable{cursor:grab}.col-draggable:active{cursor:grabbing}.col-dragging{opacity:.4}
 .badge{display:inline-block;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600}.badge-w2{background:rgba(79,143,247,.15);color:var(--accent)}.badge-contract{background:rgba(52,211,153,.15);color:var(--green)}.badge-c2h{background:rgba(251,191,36,.15);color:var(--yellow)}.badge-ignore{background:rgba(139,143,163,.15);color:var(--text-dim)}.badge-new{background:rgba(79,143,247,.15);color:var(--accent)}.badge-scored{background:rgba(251,191,36,.15);color:var(--yellow)}.badge-applied{background:rgba(52,211,153,.15);color:var(--green)}.badge-interview{background:rgba(251,146,60,.15);color:var(--orange)}.badge-offer{background:rgba(52,211,153,.2);color:var(--green)}.badge-rejected{background:rgba(248,113,113,.15);color:var(--red)}.badge-passed{background:rgba(139,143,163,.15);color:var(--text-dim)}.badge-followup{background:rgba(248,113,113,.2);color:var(--red);animation:pulse 2s infinite}@keyframes pulse{0%,100%{opacity:1}50%{opacity:.6}}
 .score-big{font-size:48px;font-weight:800;text-align:center;padding:20px}.score-high{color:var(--green)}.score-mid{color:var(--yellow)}.score-low{color:var(--red)}.score-bar{display:flex;gap:8px;align-items:center;margin:4px 0}.score-bar-label{width:100px;font-size:12px;color:var(--text-dim);flex-shrink:0}.score-bar-track{flex:1;height:8px;background:var(--surface2);border-radius:4px;overflow:hidden}.score-bar-fill{height:100%;border-radius:4px;transition:width .3s}
 .view{display:none}.view.active{display:block}
@@ -349,19 +350,7 @@ input,textarea,select{background:var(--surface2);border:1px solid var(--border);
     </div>
     <div id="scoring-progress-errors" style="font-size:11px;color:var(--red);margin-top:4px;display:none"></div>
   </div>
-  <div class="card table-wrap"><table><thead><tr>
-    <th onclick="sortTracker('company')" style="cursor:pointer;user-select:none">COMPANY <span id="sort-company"></span></th>
-    <th onclick="sortTracker('title')" style="cursor:pointer;user-select:none">TITLE <span id="sort-title"></span></th>
-    <th onclick="sortTracker('score')" style="cursor:pointer;user-select:none">SCORE <span id="sort-score">▲</span></th>
-    <th onclick="sortTracker('lane')" style="cursor:pointer;user-select:none">RESUME LANE <span id="sort-lane"></span></th>
-    <th onclick="sortTracker('status')" style="cursor:pointer;user-select:none">STATUS <span id="sort-status"></span></th>
-    <th onclick="sortTracker('added')" style="cursor:pointer;user-select:none">ADDED <span id="sort-added"></span></th>
-    <th>APPLIED</th>
-    <th>FOLLOW-UP</th>
-    <th title="R = tailored resume file, CL = cover letters">DOCS</th>
-    <th onclick="sortTracker('ready')" style="cursor:pointer;user-select:none">READY <span id="sort-ready"></span></th>
-    <th></th>
-  </tr></thead><tbody id="tracker-body"></tbody></table></div>
+  <div class="card table-wrap"><table><thead><tr id="tracker-head-row"></tr></thead><tbody id="tracker-body"></tbody></table></div>
 </div>
 <!-- Archive -->
 <div id="view-archive" class="view">
@@ -1379,7 +1368,7 @@ function skelRows(n){return Array.from({length:n},()=>'<div class="skel-row"><di
 async function loadDashboard(){const rj=document.getElementById('recent-jobs');if(rj&&!rj.innerHTML.trim())rj.innerHTML=skelRows(5);const[stats,jobs,cfg]=await Promise.all([api('/api/stats'),api('/api/jobs?slim=true'),api('/api/config').catch(()=>null)]);allJobs=jobs;updateFollowUpBadges(stats.follow_ups_due);updateTrackerCountBadge(stats.total);const a=document.getElementById('followup-alert');if(stats.follow_ups_due>0){a.style.display='block';document.getElementById('followup-alert-count').textContent=stats.follow_ups_due}else a.style.display='none';if(cfg)updatePauseBanner(!!cfg.job_search_paused);
 document.getElementById('funnel').innerHTML=['new','scored','applied','interview','offer'].map(s=>`<div class="funnel-step"><div class="count">${stats.by_status[s]||0}</div><div class="label">${s}</div></div>`).join('');
 document.getElementById('stats-row').innerHTML=`<div class="stat-card"><div class="stat-value">${stats.total}</div><div class="stat-label">Total</div></div><div class="stat-card"><div class="stat-value">${stats.avg_score}</div><div class="stat-label">Avg Score</div></div><div class="stat-card"><div class="stat-value" style="color:var(--green)">${stats.score_distribution.high_8_10}</div><div class="stat-label">High (8-10)</div></div><div class="stat-card"><div class="stat-value" style="color:var(--yellow)">${stats.score_distribution.mid_5_7}</div><div class="stat-label">Mid (5-7)</div></div><div class="stat-card"><div class="stat-value" style="color:var(--accent)">${stats.ready_to_apply||0}</div><div class="stat-label">Ready to Apply</div></div><div class="stat-card"><div class="stat-value" style="color:var(--orange)">${stats.follow_ups_due}</div><div class="stat-label">Follow-Ups</div></div>`;
-const r=jobs.slice(0,8);document.getElementById('recent-jobs').innerHTML=r.length?`<table><thead><tr><th>Company</th><th>Title</th><th>Score</th><th>Status</th><th>Follow-Up</th></tr></thead><tbody>${r.map(j=>`<tr onclick="showDetail('${j.id}')"><td>${esc(j.company||'—')}</td><td>${esc(j.title||'(untitled)')}</td><td>${scoreCell(j)}</td><td>${statusBadge(j.status)}</td><td>${followUpBadge(j)}</td></tr>`).join('')}</tbody></table>`:'<p class="text-dim text-sm" style="padding:12px">No jobs yet.</p>'}
+const r=jobs.slice(0,8);const rj2=document.getElementById('recent-jobs');rj2.innerHTML=r.length?`<table><thead><tr id="dashboard-head-row"></tr></thead><tbody>${r.map(j=>`<tr onclick="showDetail('${j.id}')">${dashboardColOrder.map(k=>`<td>${DASHBOARD_COLUMNS[k].cell(j)}</td>`).join('')}</tr>`).join('')}</tbody></table>`:'<p class="text-dim text-sm" style="padding:12px">No jobs yet.</p>';const dhr=document.getElementById('dashboard-head-row');if(dhr)renderReorderableHead(dhr,DASHBOARD_COLUMNS,dashboardColOrder,'dashboard',loadDashboard)}
 function updateFollowUpBadges(c){['nav-followup-badge','nav-followup-badge2'].forEach(id=>{const el=document.getElementById(id);if(c>0){el.style.display='inline';el.textContent=c}else el.style.display='none'})}
 function updateTrackerCountBadge(c){const el=document.getElementById('nav-tracker-count');if(!el)return;if(c>0){el.style.display='inline';el.textContent=c}else el.style.display='none'}
 // Add Job
@@ -1700,7 +1689,71 @@ function sortTracker(col){
   else{trackerSort={col,dir:col==='score'?-1:1};}
   renderTracker();
 }
+// Reorderable table columns: drag a header to rearrange; order is remembered per browser.
+function colOrder(key,defaultOrder){
+  try{
+    const saved=JSON.parse(localStorage.getItem('jshqCols_'+key)||'null');
+    if(Array.isArray(saved)&&saved.length===defaultOrder.length&&defaultOrder.every(k=>saved.includes(k)))return saved;
+  }catch(e){}
+  return defaultOrder.slice();
+}
+function saveColOrder(key,order){try{localStorage.setItem('jshqCols_'+key,JSON.stringify(order))}catch(e){}}
+function renderReorderableHead(rowEl,cols,order,key,renderFn,sortHandlerName){
+  rowEl.innerHTML=order.map(k=>{
+    const c=cols[k];
+    const sortAttr=c.sort&&sortHandlerName?` onclick="${sortHandlerName}('${c.sort}')" style="cursor:pointer;user-select:none"`:'';
+    const titleAttr=c.titleAttr?` title="${esc(c.titleAttr)}"`:'';
+    const sortSpan=c.sort?` <span id="sort-${c.sort}"></span>`:'';
+    return `<th draggable="true" data-col="${k}" class="col-draggable"${sortAttr}${titleAttr}>${c.label}${sortSpan}</th>`;
+  }).join('')+(cols._trailing||[]).map(()=>'<th></th>').join('');
+  let dragKey=null;
+  rowEl.querySelectorAll('th[data-col]').forEach(th=>{
+    th.addEventListener('dragstart',e=>{dragKey=th.dataset.col;e.dataTransfer.effectAllowed='move';th.classList.add('col-dragging')});
+    th.addEventListener('dragend',()=>th.classList.remove('col-dragging'));
+    th.addEventListener('dragover',e=>{e.preventDefault();e.dataTransfer.dropEffect='move'});
+    th.addEventListener('drop',e=>{
+      e.preventDefault();
+      const targetKey=th.dataset.col;
+      if(!dragKey||dragKey===targetKey)return;
+      const o=order.slice();
+      const from=o.indexOf(dragKey),to=o.indexOf(targetKey);
+      if(from<0||to<0)return;
+      o.splice(from,1);o.splice(to,0,dragKey);
+      order.length=0;order.push(...o);
+      saveColOrder(key,o);
+      renderFn();
+    });
+  });
+}
+const TRACKER_COLUMNS={
+  score:{label:'SCORE',sort:'score',cell:j=>scoreCell(j)},
+  company:{label:'COMPANY',sort:'company',cell:j=>esc(j.company||'—')},
+  title:{label:'TITLE',sort:'title',cell:j=>esc(j.title||'(untitled)')+postingBadge(j)},
+  lane:{label:'RESUME LANE',sort:'lane',cell:j=>laneBadge(j.resume_lane)},
+  status:{label:'STATUS',sort:'status',cell:j=>statusBadge(j.status)},
+  added:{label:'ADDED',sort:'added',cell:j=>j.created_at?new Date(j.created_at).toLocaleDateString('en-US',{month:'short',day:'numeric'}):'—'},
+  applied:{label:'APPLIED',cell:j=>j.applied_at?daysAgo(j.applied_at):'—'},
+  followup:{label:'FOLLOW-UP',cell:j=>followUpBadge(j)},
+  docs:{label:'DOCS',titleAttr:'R = tailored resume file, CL = cover letters',cell:j=>docsBadge(j)},
+  ready:{label:'READY',sort:'ready',cell:j=>j.ready_to_apply?'<span class="badge badge-applied" style="font-size:10px">✓ Ready</span>':(j.review_status==='approved'?'<span class="text-dim" style="font-size:10px">Approved</span>':'—')},
+  _trailing:[1],
+};
+let trackerColOrder=colOrder('tracker',['score','company','title','lane','status','added','applied','followup','docs','ready']);
+function renderTrackerHead(){
+  const row=document.getElementById('tracker-head-row');
+  if(row)renderReorderableHead(row,TRACKER_COLUMNS,trackerColOrder,'tracker',renderTracker,'sortTracker');
+}
+const DASHBOARD_COLUMNS={
+  score:{label:'SCORE',cell:j=>scoreCell(j)},
+  company:{label:'COMPANY',cell:j=>esc(j.company||'—')},
+  title:{label:'TITLE',cell:j=>esc(j.title||'(untitled)')},
+  added:{label:'DATE ADDED',cell:j=>j.created_at?new Date(j.created_at).toLocaleDateString('en-US',{month:'short',day:'numeric'}):'—'},
+  status:{label:'STATUS',cell:j=>statusBadge(j.status)},
+  followup:{label:'FOLLOW-UP',cell:j=>followUpBadge(j)},
+};
+let dashboardColOrder=colOrder('dashboard',['score','company','title','added','status','followup']);
 function renderTracker(){
+  renderTrackerHead();
   const cols=['company','title','score','lane','status','added','ready'];
   cols.forEach(c=>{
     const el=document.getElementById('sort-'+c);
@@ -1729,7 +1782,7 @@ function renderTracker(){
       default: return 0;
     }
   });
-  document.getElementById('tracker-body').innerHTML=jobs.length?jobs.map(j=>`<tr onclick="showDetail('${j.id}')"><td>${esc(j.company||'—')}</td><td>${esc(j.title||'(untitled)')}${postingBadge(j)}</td><td>${scoreCell(j)}</td><td>${laneBadge(j.resume_lane)}</td><td>${statusBadge(j.status)}</td><td>${j.created_at?new Date(j.created_at).toLocaleDateString('en-US',{month:'short',day:'numeric'}):'—'}</td><td>${j.applied_at?daysAgo(j.applied_at):'—'}</td><td>${followUpBadge(j)}</td><td>${docsBadge(j)}</td><td>${j.ready_to_apply?'<span class="badge badge-applied" style="font-size:10px">✓ Ready</span>':(j.review_status==='approved'?'<span class="text-dim" style="font-size:10px">Approved</span>':'—')}</td><td><button class="btn btn-ghost btn-sm" onclick="event.stopPropagation();deleteJob('${j.id}')">✕</button></td></tr>`).join(''):'<tr><td colspan="11" class="text-dim">No jobs.</td></tr>';
+  document.getElementById('tracker-body').innerHTML=jobs.length?jobs.map(j=>`<tr onclick="showDetail('${j.id}')">${trackerColOrder.map(k=>`<td>${TRACKER_COLUMNS[k].cell(j)}</td>`).join('')}<td><button class="btn btn-ghost btn-sm" onclick="event.stopPropagation();deleteJob('${j.id}')">✕</button></td></tr>`).join(''):`<tr><td colspan="${trackerColOrder.length+1}" class="text-dim">No jobs.</td></tr>`;
 }
 // Archive
 async function loadArchive(){
@@ -1754,7 +1807,7 @@ async function fuAction(id,a){await api(`/api/jobs/${id}/${a==='done'?'mark-foll
 async function sendDigest(){try{const r=await api('/api/follow-ups/send-digest',{method:'POST'});alert(r.sent?`Sent! (${r.count})`:'No follow-ups due.')}catch(e){alert(e.message)}}
 // Job Detail
 async function showDetail(id){currentJobId=id;const j=await api('/api/jobs/'+id);currentJob=j;showView('detail');
-document.getElementById('detail-title').textContent=j.title||'(Untitled)';renderDetailPosting(j);document.getElementById('detail-company').textContent=j.company||'';const metaParts=[j.pay_range,j.source,j.search_pipeline_name].filter(Boolean).map(esc);if(j.url){metaParts.push(`<a href="${j.url.startsWith('http')?esc(j.url):'https://'+esc(j.url)}" target="_blank" rel="noopener" style="color:var(--accent)">${esc(j.url)}</a>`)}document.getElementById('detail-meta').innerHTML=metaParts.join(' · ');document.getElementById('detail-status').value=j.status;renderResumeLaneSelect(j);renderReadiness(j);document.getElementById('detail-jd').textContent=['none','snippet'].includes(j.description_kind)?'Description needed. Choose Paste JD to add the full posting.':j.raw_jd;
+document.getElementById('detail-title').textContent=j.title||'(Untitled)';renderDetailPosting(j);document.getElementById('detail-company').textContent=j.company||'';const metaParts=[j.pay_range,j.intake_label,j.search_pipeline_name].filter(Boolean).map(esc);if(j.url){metaParts.push(`<a href="${j.url.startsWith('http')?esc(j.url):'https://'+esc(j.url)}" target="_blank" rel="noopener" style="color:var(--accent)">${esc(j.url)}</a>`)}document.getElementById('detail-meta').innerHTML=metaParts.join(' · ');document.getElementById('detail-status').value=j.status;renderResumeLaneSelect(j);renderReadiness(j);document.getElementById('detail-jd').textContent=['none','snippet'].includes(j.description_kind)?'Description needed. Choose Paste JD to add the full posting.':j.raw_jd;
 renderResearch(j.research);
 const ai=document.getElementById('detail-applied-info');
 const appliedBtn=document.getElementById('btn-applied');
