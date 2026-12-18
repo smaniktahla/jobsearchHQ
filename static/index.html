@@ -22,7 +22,9 @@
 .btn{display:inline-flex;align-items:center;gap:6px;padding:8px 16px;border-radius:6px;font-size:13px;font-weight:500;cursor:pointer;border:none;transition:all .15s}.btn-primary{background:var(--accent);color:#fff}.btn-primary:hover{filter:brightness(1.12)}.btn-ghost{background:transparent;color:var(--text-dim);border:1px solid var(--border)}.btn-ghost:hover{color:var(--text);border-color:var(--text-dim)}.btn-sm{padding:5px 10px;font-size:12px}.btn-danger{background:var(--red);color:#fff}.btn-success{background:var(--green);color:#000}.btn-warning{background:var(--orange);color:#000}
 input,textarea,select{background:var(--surface2);border:1px solid var(--border);border-radius:6px;padding:8px 12px;color:var(--text);font-size:14px;width:100%;font-family:inherit}input:focus,textarea:focus,select:focus{outline:none;border-color:var(--accent)}textarea{resize:vertical;min-height:120px}label{font-size:13px;color:var(--text-dim);margin-bottom:4px;display:block}.form-group{margin-bottom:16px}
 .table-wrap{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:13px}th{text-align:left;padding:10px 12px;color:var(--text-dim);font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.5px;border-bottom:1px solid var(--border)}td{padding:10px 12px;border-bottom:1px solid var(--border)}tr:hover td{background:var(--surface2)}tr{cursor:pointer}
-.col-draggable{cursor:grab}.col-draggable:active{cursor:grabbing}.col-dragging{opacity:.4}
+.col-draggable{cursor:grab;position:relative}.col-draggable:active{cursor:grabbing}.col-dragging{opacity:.4}
+.col-resize-handle{position:absolute;top:0;right:-4px;width:8px;height:100%;cursor:col-resize;z-index:2}
+.col-resize-handle:hover{background:var(--accent)}
 .badge{display:inline-block;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600}.badge-w2{background:rgba(79,143,247,.15);color:var(--accent)}.badge-contract{background:rgba(52,211,153,.15);color:var(--green)}.badge-c2h{background:rgba(251,191,36,.15);color:var(--yellow)}.badge-ignore{background:rgba(139,143,163,.15);color:var(--text-dim)}.badge-new{background:rgba(79,143,247,.15);color:var(--accent)}.badge-scored{background:rgba(251,191,36,.15);color:var(--yellow)}.badge-applied{background:rgba(52,211,153,.15);color:var(--green)}.badge-interview{background:rgba(251,146,60,.15);color:var(--orange)}.badge-offer{background:rgba(52,211,153,.2);color:var(--green)}.badge-rejected{background:rgba(248,113,113,.15);color:var(--red)}.badge-passed{background:rgba(139,143,163,.15);color:var(--text-dim)}.badge-followup{background:rgba(248,113,113,.2);color:var(--red);animation:pulse 2s infinite}@keyframes pulse{0%,100%{opacity:1}50%{opacity:.6}}
 .score-big{font-size:48px;font-weight:800;text-align:center;padding:20px}.score-high{color:var(--green)}.score-mid{color:var(--yellow)}.score-low{color:var(--red)}.score-bar{display:flex;gap:8px;align-items:center;margin:4px 0}.score-bar-label{width:100px;font-size:12px;color:var(--text-dim);flex-shrink:0}.score-bar-track{flex:1;height:8px;background:var(--surface2);border-radius:4px;overflow:hidden}.score-bar-fill{height:100%;border-radius:4px;transition:width .3s}
 .view{display:none}.view.active{display:block}
@@ -350,7 +352,7 @@ input,textarea,select{background:var(--surface2);border:1px solid var(--border);
     </div>
     <div id="scoring-progress-errors" style="font-size:11px;color:var(--red);margin-top:4px;display:none"></div>
   </div>
-  <div class="card table-wrap"><table><thead><tr id="tracker-head-row"></tr></thead><tbody id="tracker-body"></tbody></table></div>
+  <div class="card table-wrap"><table><colgroup id="tracker-colgroup"></colgroup><thead><tr id="tracker-head-row"></tr></thead><tbody id="tracker-body"></tbody></table></div>
 </div>
 <!-- Archive -->
 <div id="view-archive" class="view">
@@ -1725,6 +1727,43 @@ function renderReorderableHead(rowEl,cols,order,key,renderFn,sortHandlerName){
     });
   });
 }
+// Resizable table columns: drag the handle on a header's right edge; widths are
+// remembered per browser (keyed the same as column order) via a <colgroup>, so
+// resizing never has to touch individual row cells.
+function colWidths(key){
+  try{const saved=JSON.parse(localStorage.getItem('jshqColWidths_'+key)||'null');if(saved&&typeof saved==='object')return saved}catch(e){}
+  return{};
+}
+function saveColWidths(key,widths){try{localStorage.setItem('jshqColWidths_'+key,JSON.stringify(widths))}catch(e){}}
+function makeColResizable(rowEl,cols,order,key,groupEl){
+  if(!groupEl)return;
+  const widths=colWidths(key);
+  groupEl.innerHTML=order.map(k=>`<col data-col="${k}"${widths[k]?` style="width:${widths[k]}px"`:''}>`).join('')+(cols._trailing||[]).map(()=>'<col>').join('');
+  rowEl.querySelectorAll('th[data-col]').forEach(th=>{
+    const k=th.dataset.col;
+    const handle=document.createElement('span');
+    handle.className='col-resize-handle';
+    handle.addEventListener('mousedown',e=>{
+      e.preventDefault();e.stopPropagation();
+      th.draggable=false;
+      const startX=e.clientX;
+      const col=groupEl.querySelector(`col[data-col="${k}"]`);
+      if(!col)return;
+      const startWidth=col.style.width?parseFloat(col.style.width):th.getBoundingClientRect().width;
+      function onMove(e2){col.style.width=Math.max(50,startWidth+(e2.clientX-startX))+'px'}
+      function onUp(){
+        document.removeEventListener('mousemove',onMove);
+        document.removeEventListener('mouseup',onUp);
+        th.draggable=true;
+        widths[k]=parseFloat(col.style.width);
+        saveColWidths(key,widths);
+      }
+      document.addEventListener('mousemove',onMove);
+      document.addEventListener('mouseup',onUp);
+    });
+    th.appendChild(handle);
+  });
+}
 const TRACKER_COLUMNS={
   score:{label:'SCORE',sort:'score',cell:j=>scoreCell(j)},
   company:{label:'COMPANY',sort:'company',cell:j=>esc(j.company||'—')},
@@ -1741,7 +1780,9 @@ const TRACKER_COLUMNS={
 let trackerColOrder=colOrder('tracker',['score','company','title','lane','status','added','applied','followup','docs','ready']);
 function renderTrackerHead(){
   const row=document.getElementById('tracker-head-row');
-  if(row)renderReorderableHead(row,TRACKER_COLUMNS,trackerColOrder,'tracker',renderTracker,'sortTracker');
+  if(!row)return;
+  renderReorderableHead(row,TRACKER_COLUMNS,trackerColOrder,'tracker',renderTracker,'sortTracker');
+  makeColResizable(row,TRACKER_COLUMNS,trackerColOrder,'tracker',document.getElementById('tracker-colgroup'));
 }
 const DASHBOARD_COLUMNS={
   score:{label:'SCORE',cell:j=>scoreCell(j)},
@@ -3521,7 +3562,7 @@ function wizRender(){
 <div class="form-group"><label>Deal breakers <span class="text-dim">(one per line; jobs mentioning these get flagged)</span></label><textarea id="wz-breakers" rows="2" placeholder="e.g. must relocate">${escAttr2(d.breakers)}</textarea></div>`;
   if(s===5){
     const row=(ok,t)=>`<li class="${ok?'wiz-ok':'wiz-miss'}">${ok?'✓':'○'} ${t}</li>`;
-    b.innerHTML=`<p>Here's where things stand:</p><ul style="list-style:none;margin:8px 0;padding:0">${row(!!d.name,'Profile'+(d.name?'':' (add your name in Settings → Profile)'))}${row(d.resumeLoaded,'Resume'+(d.resumeLoaded?'':' (upload one in Settings → Resumes before generating documents)'))}${row(!!_wiz.provider&&d.aiSaved,'AI provider'+((_wiz.provider&&d.aiSaved)?(d.aiTested?' (tested)':' (not tested yet)'):' (set one in Settings → AI)'))}${d.resumeLoaded?row(!!d.resumeParsed,'Work Experience / Education / Certifications / Languages'+(d.resumeParsed?' ('+d.resumeParseSummary+' parsed from your resume)':' (not parsed yet -- use "Parse From Resume" in Settings → Profile)')):''}${row(!!_wlLines(d.titles).length,'Job search preferences'+(_wlLines(d.titles).length?'':' (add titles in Settings → Job Search & Automation)'))}</ul><p>Next, try <strong>Search Boards</strong> to pull in your first jobs, then <strong>Score</strong> them from the Tracker.</p>${window.jobInbox?.available?'<p>Optional: open Job Inbox from the sidebar to forward job alerts.</p>':''}`;
+    b.innerHTML=`<p>Here's where things stand:</p><ul style="list-style:none;margin:8px 0;padding:0">${row(!!d.name,'Profile'+(d.name?'':' (add your name in Settings → Profile)'))}${row(d.resumeLoaded,'Resume'+(d.resumeLoaded?'':' (upload one in Settings → Resumes before generating documents)'))}${row(!!_wiz.provider&&d.aiSaved,'AI provider'+((_wiz.provider&&d.aiSaved)?(d.aiTested?' (tested)':' (not tested yet)'):' (set one in Settings → AI)'))}${d.resumeLoaded?row(!!d.resumeParsed,'Work Experience / Education / Certifications / Languages'+(d.resumeParsed?' ('+d.resumeParseSummary+' parsed from your resume)':' (not parsed yet -- use "Parse From Resume" in Settings → Profile)')):''}${row(!!_wlLines(d.titles).length,'Job search preferences'+(_wlLines(d.titles).length?'':' (add titles in Settings → Job Search & Automation)'))}</ul><p>Next, try <strong>Search Boards</strong> to pull in your first jobs, then <strong>Score</strong> them from the Tracker.</p><p class="text-dim" style="font-size:12px">Tip: on the Tracker, you can drag a column heading to reorder it, and drag the edge between two headings to resize it.</p>${window.jobInbox?.available?'<p>Optional: open Job Inbox from the sidebar to forward job alerts.</p>':''}`;
   }
 }
 function wizPick(k){if(_wiz.provider!==k)_wiz.model='';_wiz.provider=k;_wiz.data.aiTested=false;document.querySelectorAll('#wiz .wiz-opt').forEach((e,i)=>e.classList.toggle('sel',['anthropic','gemini','openai','ollama'][i]===k));wizAIRender()}
