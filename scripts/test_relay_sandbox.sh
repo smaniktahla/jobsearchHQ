@@ -1,5 +1,5 @@
 #!/bin/sh
-# Author: Claude (Claude Code on AI1). Staging-only end-to-end smoke test.
+# Author: Claude (Claude Code on AI1). Contributor: Codex. Staging-only end-to-end smoke test.
 #
 # Exercises the real sandboxed parser container (Codex's unmodified
 # Dockerfile.inbox-parser / inbox_parser.py, built and run exactly as
@@ -34,9 +34,9 @@ parsed = run_parser(raw)
 assert parsed["state"] == "ok", parsed
 assert parsed["candidates"][0]["source_job_id"] == "123", parsed
 
-report = build_report(parsed, "jobs-abc123@inbound.staging.invalid", "hr@example.test", True)
+report = build_report(parsed, "jobs-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa@inbox.example.invalid", "hr@example.test", True)
 assert report["state"] == "ok"
-assert report["recipient"] == "jobs-abc123@inbound.staging.invalid"
+assert report["recipient"] == "jobs-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa@inbox.example.invalid"
 assert len(report["event"]) == 64
 assert len(report["fingerprint"]) == 64
 print("OK: parser sandbox -> Report construction verified")
