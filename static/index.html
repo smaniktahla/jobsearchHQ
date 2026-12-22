@@ -1431,15 +1431,23 @@ function boardResultSummary(imported,skipped){
   if(other)parts.push(`${other} skipped`);
   return parts.join(', ');
 }
+function boardIssueText(note){
+  const text=String(note);
+  if(/\b429\b|too many requests|rate.limit/i.test(text))return 'The job board limited requests. Results may be incomplete. Try again later.';
+  if(/\b(403|captcha)\b|access denied|challenge page/i.test(text))return 'The job board blocked this search. Try another board or paste the job description in Add Job.';
+  if(/no job data returned|response status code 30[1278]\b/i.test(text))return 'The board did not return usable job data. Try another source or paste a listing in Add Job.';
+  if(/timed? ?out/i.test(text))return 'The search timed out. Try again later.';
+  return text.slice(0,140);
+}
 function updateBoardStatus(statuses){
   const el=document.getElementById('board-status');
   el.style.display='block';
   el.innerHTML=`<div class="flex gap-8" style="flex-wrap:wrap">${Object.entries(statuses).map(([board,s])=>{
-    const icon=s.status==='done'?'✓':s.status==='error'?'✕':s.status==='cancelled'?'■':s.status==='searching'?'<span class="spinner"></span>':'⏳';
-    const color=s.status==='done'?(s.note&&!s.created?'var(--yellow)':'var(--green)'):s.status==='error'?'var(--red)':s.status==='searching'?'var(--accent)':'var(--text-dim)';
-    const note=s.note?`<div style="margin-top:2px;white-space:normal;max-width:260px">${esc(String(s.note).slice(0,140))}</div>`:'';
+    const icon=s.status==='done'?(s.note?'⚠':'✓'):s.status==='error'?'✕':s.status==='cancelled'?'■':s.status==='searching'?'<span class="spinner"></span>':'⏳';
+    const color=s.status==='done'?(s.note?'var(--yellow)':'var(--green)'):s.status==='error'?'var(--red)':s.status==='searching'?'var(--accent)':'var(--text-dim)';
+    const note=s.note?`<div style="margin-top:2px;white-space:normal;max-width:260px">${esc(boardIssueText(s.note))}</div>`:'';
     const detail=s.status==='done'?s.summary:s.status==='error'?'failed':s.status==='cancelled'?`stopped${s.created?' · '+s.created+' imported':''}`:s.status==='searching'?'searching...':'queued';
-    return`<div style="background:var(--surface);border:1px solid var(--border);border-radius:6px;padding:8px 14px;min-width:140px"><div style="color:${color};font-weight:600;font-size:13px">${icon} ${BOARD_LABELS[board]||board}</div><div class="text-dim" style="font-size:11px">${detail}${s.time?' · '+s.time:''}${note}</div></div>`;
+    return`<div style="background:var(--surface);border:1px solid var(--border);border-radius:6px;padding:8px 14px;min-width:140px;max-width:280px;overflow-wrap:anywhere"><div style="color:${color};font-weight:600;font-size:13px">${icon} ${BOARD_LABELS[board]||board}</div><div class="text-dim" style="font-size:11px">${detail}${s.time?' · '+s.time:''}${note}</div></div>`;
   }).join('')}</div>`;
 }
 function renderSearchResults(){
