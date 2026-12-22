@@ -48,6 +48,13 @@ def render(kind, url, *, google=False, minutes=30, expires_at=None):
     invite_expiry = (f"Your invitation expires on {datetime.fromtimestamp(expires_at, timezone.utc):%Y-%m-%d at %H:%M UTC}."
                      if expires_at else "Your invitation expires in seven days.")
     copy = {
+        "beta_verify": (
+            "Confirm your email for the Job Search HQ beta",
+            "Confirm your email",
+            "Confirm your email address so our team can review your request to test Job Search HQ.",
+            "Review and confirm",
+            "This link expires in 30 minutes. If you didn’t make this request, ignore this email.",
+        ),
         "invite": (
             "You’re invited! Your job search just got an upgrade.",
             "Your next adventure starts here.",
