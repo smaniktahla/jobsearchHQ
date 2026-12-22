@@ -54,6 +54,7 @@ from auth import (
 import local_users
 import invites
 import account_recovery
+import beta_insights
 import beta_requests
 import transactional_email
 from pydantic import BaseModel
@@ -216,7 +217,7 @@ async def route_logout(request: Request):
 
 
 @app.get("/api/auth/me")
-async def auth_me(request: Request):
+async def auth_me(request: Request, tasks: BackgroundTasks):
     """Returns current user info, 401 if not logged in, 503 if setup needed."""
     if not is_setup_complete():
         raise HTTPException(503, detail="setup_required")
@@ -225,6 +226,7 @@ async def auth_me(request: Request):
     if not session or not session_is_valid(session):
         raise HTTPException(401, detail="not_authenticated")
     user_id = session["user_id"]
+    tasks.add_task(beta_insights.record, user_id)
     return {
         "local": local_users.is_local_id(user_id),
         "id": user_id,
@@ -388,6 +390,7 @@ def admin_delete_user(user_id: str, user: User = Depends(get_current_user)):
     if not local_users.delete_user(user_id):
         raise HTTPException(404, "User not found")
     inbox_store.forget(user_id)
+    beta_insights.forget(user_id)
     return {"ok": True}
 
 

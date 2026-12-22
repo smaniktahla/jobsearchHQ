@@ -279,3 +279,7 @@ def use_quota(user_id: str | None, kind: QuotaKind):
             counts[kind] = max(0, counts[kind] - 1)
             _save_usage_raw(user_id, counts)
         raise
+    else:
+        if auth.beta_review_enabled():
+            import beta_insights
+            beta_insights.record(user_id, unit=kind)

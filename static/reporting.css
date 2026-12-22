@@ -1,0 +1,30 @@
+/* Author: Codex */
+#sx-reporting [hidden]{display:none}
+#sx-reporting summary{cursor:pointer}
+#sx-reporting .report-tools{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin:12px 0}
+#sx-reporting .report-tools label{display:flex;align-items:center;gap:6px;font-size:13px}
+#sx-reporting .report-tools input,#sx-reporting select{width:auto;max-width:100%}
+#report-query{flex:1;min-width:135px}
+#report-overview{grid-template-columns:repeat(3,minmax(0,1fr));margin:16px 0;gap:10px}
+#report-members details{border-top:1px solid var(--border);margin-top:10px;padding-top:10px}
+#report-members summary{display:grid;grid-template-columns:minmax(0,1fr) minmax(130px,1fr) auto;gap:8px;align-items:center;font-size:14px;overflow-wrap:anywhere}
+#report-members summary:after{content:'＋';color:var(--accent)}
+#report-members details[open] summary:after{content:'−'}
+#report-members small{display:block;font-size:12px;color:var(--text-dim);margin-top:2px}
+#sx-reporting dl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px 12px;font-size:13px;margin:10px 0}
+#sx-reporting dd{margin:0;text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
+#sx-reporting dt{color:var(--text-dim)}
+#sx-reporting h4{margin-top:14px}
+#report-members .report-detail{margin-top:10px;background:var(--surface2);padding:4px 14px 14px;border-radius:var(--radius)}
+#report-dialog{margin:auto;width:min(95vw,680px);border:1px solid var(--border);border-radius:12px;background:var(--surface);color:var(--text);padding:0 16px 16px}
+#report-dialog::backdrop{background:#091327aa}
+#report-dialog iframe{display:block;border:none;width:100%;height:min(65vh,540px);margin-top:12px}
+@media(max-width:600px){
+ #report-members summary{grid-template-columns:minmax(0,1fr) auto}
+ #report-members summary:after{grid-area:1/2}
+ #report-members summary span{grid-column:1}
+ #sx-reporting dl{grid-template-columns:1fr}
+ #sx-reporting dd{text-align:left;margin-bottom:5px}
+ #sx-reporting .report-tools select{width:100%}
+ #report-overview{grid-template-columns:repeat(2,minmax(0,1fr))}
+}

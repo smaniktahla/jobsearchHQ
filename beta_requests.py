@@ -1,22 +1,36 @@
 """Author: Codex. Verified beta applications. The website has no review privileges."""
 
-from contextlib import contextmanager
-from hashlib import sha256
 import hmac
+import logging
 import os
 import secrets
+import sqlite3
 import time
+from contextlib import contextmanager
+from hashlib import sha256
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    HTTPException,
+    Request,
+    Response,
+)
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+import auth
+import beta_insights
 import invites
 import local_users
 import transactional_email as mail
-from auth import beta_review_enabled as enabled, require_admin_session
+from auth import beta_review_enabled as enabled
+from auth import require_admin_session
 
+log = logging.getLogger(__name__)
 router = APIRouter()
+ADMIN = Depends(require_admin_session)
 NO_STORE = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"}
 
 
@@ -66,8 +80,11 @@ async def intake(request: Request):
         raise HTTPException(400, "Invalid application") from None
 
 
+INTAKE = Depends(intake)
+
+
 @router.post("/internal/beta-requests", include_in_schema=False, status_code=202)
-def apply(data: Application = Depends(intake)):
+def apply(data: Application = INTAKE):
     if not mail.configured():
         raise HTTPException(503)
     origin = mail.public_origin()
@@ -119,8 +136,39 @@ class Confirmation(BaseModel):
     token: str = Field(pattern=r"^[A-Za-z0-9_-]{43}$")
 
 
+def notify_admin():
+    # Only a server-side admin identity can supply the recipient.
+    try:
+        admin = auth.get_admin_user_id()
+        if not admin:
+            return
+        addresses = {u["email"] for u in local_users.list_users() if u["id"] == admin}
+        if not addresses:
+            addresses = {
+                email
+                for email, uid in (
+                    auth.load_system_config().get("oidc_email_map") or {}
+                ).items()
+                if uid == admin
+            }
+        if len(addresses) != 1:
+            log.warning("Beta alert needs a unique admin address")
+            return
+        link = mail.public_origin() + "/#settings/admin"
+        result = mail.deliver(
+            "beta_review",
+            digest(admin),
+            addresses.pop(),
+            mail.render("beta_review", link),
+        )
+        if result != "submitted":
+            log.warning("Beta admin alert was not submitted")
+    except (OSError, sqlite3.Error, ValueError, KeyError, RuntimeError):
+        log.warning("Beta admin alert unavailable")
+
+
 @router.post("/api/beta/confirm")
-def confirm(data: Confirmation):
+def confirm(data: Confirmation, tasks: BackgroundTasks):
     if not enabled():
         raise HTTPException(404)
     now = int(time.time())
@@ -132,11 +180,30 @@ def confirm(data: Confirmation):
         )
         if not updated.rowcount:
             raise HTTPException(400, "This verification link is invalid or expired.")
+    tasks.add_task(notify_admin)
     return {"ok": True}
 
 
+@router.get("/api/admin/beta-insights")
+def insights(response: Response, include_all: bool = False, user=ADMIN):
+    if not enabled():
+        raise HTTPException(404)
+    response.headers.update(NO_STORE)
+    with ledger() as db:
+        stats = beta_insights.queue_stats(db)
+    return {"requests": stats, "accounts": beta_insights.summary(include_all)}
+
+
+@router.get("/api/admin/beta-insights/preview/{stage}")
+def outreach_preview(stage: str, response: Response, user=ADMIN):
+    if not enabled() or stage not in beta_insights.OUTREACH:
+        raise HTTPException(404)
+    response.headers.update(NO_STORE)
+    return beta_insights.preview(stage)
+
+
 @router.get("/api/admin/beta-requests")
-def queue(response: Response, user=Depends(require_admin_session)):
+def queue(response: Response, user=ADMIN):
     response.headers.update(NO_STORE)
     if not enabled():
         return {"enabled": False, "items": []}
