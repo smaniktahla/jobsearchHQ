@@ -113,7 +113,10 @@ def render(kind, url, *, google=False, minutes=30, expires_at=None):
     if kind in billing:
         headline, intro = billing[kind]
         copy[kind] = (headline + " | Job Search HQ", headline, intro, "View your account", "")
-    subject, headline, intro, action, note = copy[kind]
+    return render_branded(url, *copy[kind])
+
+
+def render_branded(url, subject, headline, intro, action, note):
     support = os.getenv("JSHQ_TRANSACTIONAL_REPLY_TO", "")
     support_url = "https://ninjamonkey.dev/#contact"
     logo = os.getenv("JSHQ_TRANSACTIONAL_LOGO_URL", DEFAULT_LOGO)

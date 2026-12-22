@@ -390,6 +390,7 @@ def admin_delete_user(user_id: str, user: User = Depends(get_current_user)):
     if not local_users.delete_user(user_id):
         raise HTTPException(404, "User not found")
     inbox_store.forget(user_id)
+    beta_insights.forget(user_id)
     return {"ok": True}
 
 

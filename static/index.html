@@ -153,6 +153,7 @@ input,textarea,select{background:var(--surface2);border:1px solid var(--border);
 #view-inbox .ib-status{color:var(--accent);font-weight:600;text-transform:capitalize}
 #view-inbox .ib-item{border-top:1px solid var(--border);padding:12px 0}
 </style>
+<link rel="stylesheet" href="/static/reporting.css">
 </head>
 <body>
 <div class="mobile-topbar">
@@ -487,6 +488,7 @@ input,textarea,select{background:var(--surface2);border:1px solid var(--border);
       <a href="#settings/email" data-sx="email" onclick="showSettingsPage('email');return false">Email &amp; Follow-Up</a>
       <a href="#settings/account" data-sx="account" onclick="showSettingsPage('account');return false">Account</a>
       <a href="#settings/admin" data-sx="admin" id="sx-nav-admin" style="display:none" onclick="showSettingsPage('admin');return false">Admin</a>
+      <a href="#settings/reporting" data-sx="reporting" id="report-nav" style="display:none" onclick="showSettingsPage('reporting');return false">Reporting</a>
     </nav>
     <div class="sx-body">
   <section class="sx-page" id="sx-profile" style="display:none">
@@ -1127,6 +1129,41 @@ input,textarea,select{background:var(--surface2);border:1px solid var(--border);
     </div>
   </div>
   </section>
+  <section class="sx-page" id="sx-reporting" style="display:none">
+    <div class="sx-head"><h2>Reporting</h2><p>Beta participation and usage · Admin only</p></div>
+    <div class="report-tools">
+      <label><input type="checkbox" id="report-all"> Include unlimited accounts, demo accounts and admin aliases</label>
+      <button class="btn btn-ghost btn-sm" id="report-refresh">Refresh report</button>
+    </div>
+    <p id="report-status" class="text-sm text-dim" role="status"></p>
+    <div id="report-data" hidden>
+      <div id="report-overview" class="stats-row"></div>
+      <section class="card mb-16">
+        <div class="card-header">Tester activity</div>
+        <div class="report-tools">
+          <input id="report-query" aria-label="Find a tester" placeholder="Find by name or email" type="search">
+          <select id="report-activity" aria-label="Recent activity">
+            <option value="">All activity</option>
+            <option value="7">Active in 7 days</option>
+            <option value="30">Active in 30 days</option>
+            <option value="inactive">Last active over 30 days ago</option>
+            <option value="unknown">No visit recorded</option>
+          </select>
+          <select id="report-stage" aria-label="Engagement stage"></select>
+          <button class="btn btn-ghost btn-sm" id="report-preview" hidden>Preview group email</button>
+        </div>
+        <p id="report-match" class="text-sm text-dim"></p>
+        <div id="report-members"></div>
+      </section>
+      <section class="card mb-16" id="report-totals"></section>
+      <details class="card"><summary>Applications to join the beta and retention</summary><div id="report-retention"></div></details>
+    </div>
+    <dialog id="report-dialog" aria-label="Beta email preview">
+      <div class="report-tools"><b>Email preview · Unsent</b><button class="btn btn-ghost btn-sm" onclick="this.closest('dialog').close()">Close</button></div>
+      <p id="report-subject"></p>
+      <iframe title="Branded email" sandbox="" referrerpolicy="no-referrer"></iframe>
+    </dialog>
+  </section>
   <section class="sx-page" id="sx-admin" style="display:none">
     <div class="sx-head"><h2>Admin</h2><p>Users and single sign-on. Only visible to administrators.</p></div>
   <!-- Users (admin) -->
@@ -1146,12 +1183,7 @@ input,textarea,select{background:var(--surface2);border:1px solid var(--border);
       <div id="beta-rows"></div>
       <button class="btn btn-ghost btn-sm" onclick="loadBetaRequests()">Refresh requests</button>
       <span id="beta-status" role="status"></span>
-      <details class="mt-16" id="beta-insights" ontoggle="if(this.open)loadBetaInsights()">
-        <summary style="cursor:pointer;font-weight:600">Beta activity and retention</summary>
-        <p class="text-sm text-dim">Includes non-admin local and social accounts, including test accounts. Separate OIDC workspaces are excluded.</p>
-        <div id="beta-metrics" aria-live="polite"></div>
-        <button class="btn btn-ghost btn-sm" onclick="loadBetaInsights()">Refresh activity</button>
-      </details>
+      <button class="btn btn-ghost btn-sm" onclick="showSettingsPage('reporting')">View reporting</button>
       <hr style="border:none;border-top:1px solid var(--border);margin:16px 0">
     </section>
     <div style="font-size:13px;font-weight:600;margin-bottom:8px">Send an invite</div>
@@ -1342,6 +1374,7 @@ input,textarea,select{background:var(--surface2);border:1px solid var(--border);
 <div class="wiz-body" id="wiz-body"></div>
 <div class="wiz-foot"><button class="btn btn-ghost btn-sm" id="wiz-skip" onclick="wizSkip()">Skip for now</button><span id="wiz-msg" class="text-sm" style="flex:1;text-align:right"></span><button class="btn btn-ghost" id="wiz-back" onclick="wizGo(-1)">Back</button><button class="btn btn-primary" id="wiz-next" onclick="wizGo(1)">Next</button></div></div></div>
 <div id="toast" class="toast" role="status"></div>
+<script src="/static/reporting.js"></script>
 <script>
 if(new URLSearchParams(window.location.search).get('logged_out')==='1'){window.location.replace('/auth/login');}
 const API='';let currentJobId=null,allJobs=[],currentJob=null;
@@ -1353,7 +1386,7 @@ document.querySelectorAll('.nav-item').forEach(i=>i.addEventListener('click',()=
 let _sxPage=null;
 function showSettingsPage(k){
   if(!document.getElementById('sx-'+k))k='profile';
-  if(k==='admin'&&window._currentUser&&!window._currentUser.is_admin)k='profile';
+  if((k==='admin'||k==='reporting')&&window._currentUser&&!window._currentUser.is_admin)k='profile';
   _sxPage=k;
   if(!document.getElementById('view-settings').classList.contains('active'))showView('settings');
   else applySettingsPage();
@@ -1362,7 +1395,9 @@ function applySettingsPage(){
   let k=_sxPage;
   if(!k){try{k=localStorage.getItem('sxPage')}catch(e){}}
   if(!k||!document.getElementById('sx-'+k))k='profile';
-  if(k==='admin'&&window._currentUser&&!window._currentUser.is_admin)k='profile';
+  if((k==='admin'||k==='reporting')&&window._currentUser&&!window._currentUser.is_admin)k='profile';
+  if(k==='reporting'&&!window._currentUser){_sxPage=k;return}
+  if(k==='reporting')betaReport.load();
   _sxPage=k;
   try{localStorage.setItem('sxPage',k)}catch(e){}
   document.querySelectorAll('.sx-page').forEach(e=>e.style.display=e.id==='sx-'+k?'block':'none');
@@ -2321,7 +2356,7 @@ async function loadUsers(){
   const me=(window._currentUser||{}).id;
   document.getElementById('users-list').innerHTML=users.map(u=>{
     const us=u.usage||{scores:{used:0,limit:0},resumes:{used:0,limit:0},cover_letters:{used:0,limit:0}};
-    const qline=`<div style="font-size:11px;color:var(--text-dim);margin-top:2px">${esc(_fmtQuotaSummary(us))}</div>`;
+    const qline=`<div style="font-size:11px;color:var(--text-dim);margin-top:2px">Today · ${esc(_fmtQuotaSummary(us))}</div>`;
     const actions=u.id===me
       ?'<span style="color:var(--text-dim);font-size:11px">you</span>'
       :`<span style="display:flex;gap:4px;flex-wrap:wrap"><button class="btn btn-ghost btn-sm" onclick="editUserLimits('${u.id}',${us.scores.limit},${us.resumes.limit},${us.cover_letters.limit})">Limits</button><button class="btn btn-ghost btn-sm" onclick="applyDefaultsToUser('${u.id}')">Apply defaults</button><button class="btn btn-ghost btn-sm" onclick="resetUserPassword('${u.id}')">Reset password</button><button class="btn btn-ghost btn-sm" onclick="deleteUser('${u.id}')">Delete</button></span>`;
@@ -2364,51 +2399,6 @@ async function deleteUser(id){
   if(!confirm('Delete this user? They will be signed out. Their saved jobs are kept on disk.'))return;
   try{await api('/api/admin/users/'+id,{method:'DELETE'});loadUsers()}catch(e){setStatus('users-status',e.message,false)}
 }
-// Author: Codex
-async function loadBetaInsights(){
-  const panel=document.getElementById('beta-metrics');
-  panel.textContent='Loading activity…';
-  try{
-    const {requests:r,accounts:a}=await api('/api/admin/beta-insights');
-    const c=r.counts;
-    const group=(title,entries)=>{
-      const heading=document.createElement('h4');
-      heading.textContent=title;
-      const row=document.createElement('div');
-      row.className='stats-row mt-8';
-      for(const [label,value] of entries){
-        const card=document.createElement('div'),count=document.createElement('div'),caption=document.createElement('div');
-        card.className='stat-card';
-        count.className='stat-value';
-        count.textContent=value;
-        caption.className='stat-label';
-        caption.textContent=label;
-        card.append(count,caption);
-        row.append(card);
-      }
-      panel.append(heading,row);
-    };
-    panel.replaceChildren();
-    const mins=r.median_seconds===null?null:Math.round(r.median_seconds/60);
-    const duration=mins===null?'—':mins<1?'<1 min':mins<60?mins+' min':mins<1440?(mins/60).toFixed(1)+' h':(mins/1440).toFixed(1)+' d';
-    group('Verified requests',[['Awaiting review',c.verified||0],['Waitlisted',c.waitlisted||0],['Approved',c.approved||0],['Declined',c.declined||0],['Median time to approval',duration]]);
-    group('Getting started',[['Registered',a.registered],['With a résumé',a.resume],['Setup complete',a.setup]]);
-    group('Saved jobs including archives',[['Total',a.jobs],['Scored',a.scored],['Applied',a.applied]]);
-    group('AI usage today by account time zone',[['Job scores',a.scores],['Tailored résumés',a.resumes],['Cover letters',a.cover_letters]]);
-    const rate=n=>{
-      const {eligible,returned}=a.retention[n];
-      return eligible?returned+' / '+eligible:'—';
-    };
-    const since=new Date(a.since*1000).toISOString().slice(0,10);
-    group('Activity recorded since '+since+' UTC',[['Active · 7 days',a.active7],['Active · 30 days',a.active30],
-      ['Returned on day 7',rate(7)],['Returned on day 30',rate(30)],['Feedback sent · 30 days',a.feedback]]);
-    const note=document.createElement('p');
-    note.className='text-sm text-dim';
-    note.textContent='Active means the account opened the app. Returns count users who opened it exactly 7 or 30 days after registration, among those reaching that day in the last 30 complete UTC days. A dash means there are no eligible accounts or approvals yet.';
-    if(a.unreadable)note.textContent+=' Unreadable jobs skipped: '+a.unreadable;
-    panel.append(note);
-  }catch{panel.textContent='Activity is unavailable. Try refreshing.'}
-}
 async function loadBetaRequests(){
   const panel=document.getElementById('beta-review'),rows=document.getElementById('beta-rows');
   const status=document.getElementById('beta-status');
@@ -2416,8 +2406,8 @@ async function loadBetaRequests(){
     const {enabled,items}=await api('/api/admin/beta-requests');
     panel.hidden=!enabled;
     rows.replaceChildren();
+    document.getElementById("report-nav").style.display=enabled?"":"none";
     if(!enabled)return;
-    if(document.getElementById('beta-insights').open)loadBetaInsights();
     if(!items.length)rows.textContent='No verified requests awaiting review.';
     for(const item of items){
       const card=document.createElement('article');
@@ -2598,7 +2588,11 @@ async function loadSettings(){
     document.getElementById('pw-card').style.display=u.local?'block':'none';
     ['users-card','new-user-defaults-card','sso-card'].forEach(id=>document.getElementById(id).style.display=u.is_admin?'block':'none');
     document.getElementById('sx-nav-admin').style.display=u.is_admin?'':'none';
-    if(!u.is_admin&&_sxPage==='admin')showSettingsPage('profile');
+    if(_sxPage==='reporting'&&document.getElementById("sx-reporting").style.display==="none"){
+      window._currentUser=u;
+      applySettingsPage();
+    }
+    if(!u.is_admin&&['admin','reporting'].includes(_sxPage))showSettingsPage('profile');
     if(u.is_admin){loadUsers();loadInvites();loadBetaRequests();loadNewUserDefaults();loadOidc();}
     loadAccountUsage();
   }
@@ -3792,11 +3786,12 @@ const HELP_TOPICS={
   'settings-email':'Email & Follow-Up',
   'settings-account':'Account',
   'settings-admin':'Admin',
+  'settings-reporting':'Reporting',
   'wizard':'Setup wizard',
   'feedback':'Sending feedback'
 };
 const HELP_GROUPS=[['Pages',['dashboard','add','inbox','search','tracker','detail','followups','activity','archive','network']],
-  ['Settings',['settings-profile','settings-resumes','settings-automation','settings-ai','settings-people','settings-email','settings-account','settings-admin']],
+  ['Settings',['settings-profile','settings-resumes','settings-automation','settings-ai','settings-people','settings-email','settings-account','settings-admin','settings-reporting']],
   ['Getting started',['wizard','feedback']]];
 const HELP_WIDE='(min-width:1100px)';
 let _helpOpen=false,_helpTopic=null;const _helpCache={};
@@ -3809,7 +3804,7 @@ function helpTopicFor(){
 function helpVisible(id){
   if(id==='inbox')return !!window.jobInbox?.available;
   if(id==='network')return typeof networkEnabled!=='undefined'&&networkEnabled===true;
-  if(id==='settings-admin')return !!(window._currentUser&&window._currentUser.is_admin);
+  if(id==='settings-admin'||id==='settings-reporting')return !!(window._currentUser&&window._currentUser.is_admin);
   return true;
 }
 function helpIndexNode(){

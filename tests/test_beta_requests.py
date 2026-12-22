@@ -180,9 +180,19 @@ def test_insights(app, monkeypatch, tmp_path):
         beta.local_users,
         "list_users",
         lambda: [
-            {"id": "admin", "created_at": 0},
-            {"id": "u_test", "created_at": (day - 32) * bi.DAY},
-            {"id": "u_new", "created_at": day * bi.DAY},
+            {"id": "admin", "email": "admin@example.test", "created_at": 0},
+            {
+                "id": "u_test",
+                "email": "member@example.test",
+                "name": "Member",
+                "created_at": (day - 32) * bi.DAY,
+            },
+            {
+                "id": "u_new",
+                "email": "new@example.test",
+                "name": "New",
+                "created_at": day * bi.DAY,
+            },
         ],
     )
     base = tmp_path / "users" / "u_test"
@@ -208,7 +218,7 @@ def test_insights(app, monkeypatch, tmp_path):
         )
     token = submit(app)
     app.post(CONFIRM, json={"token": token})
-    res = app.get(path)
+    res = app.get(path + "?include_all=true")
     assert res.headers["cache-control"] == "no-store"
     assert res.json()["requests"]["counts"] == {"verified": 1}
     a = res.json()["accounts"]
@@ -240,3 +250,82 @@ def test_visit_recorded_once_per_day(app, monkeypatch):
         assert app.get("/api/auth/me").is_success
     with beta.mail.database() as db:
         assert db.execute("SELECT opened,tickets FROM beta_days").fetchall() == [(1, 0)]
+
+
+def test_reporting_activity_and_units(app, monkeypatch, tmp_path):
+    from starlette.responses import Response
+
+    import beta_insights as bi
+    import quotas
+
+    monkeypatch.setattr(auth, "get_session_secret", lambda: "test-session-key")
+    monkeypatch.setattr(
+        auth,
+        "load_system_config",
+        lambda: {"oidc_email_map": {"owner@example.test": "admin"}},
+    )
+    users = [
+        {"id": f"u_{n}", "name": "Demo", "email": email, "created_at": 1}
+        for n, email in enumerate(
+            [
+                "person@example.test",
+                "owner+testing@example.test",
+                "unlimited@example.test",
+                "demo@demo.example",
+            ]
+        )
+    ]
+    monkeypatch.setattr(beta.local_users, "list_users", lambda: users)
+    for i in (0, 1, 3):
+        quotas.set_user_limits(
+            f"u_{i}",
+            daily_score_limit=2,
+            daily_resume_limit=1,
+            daily_cover_letter_limit=1,
+        )
+    with quotas.use_quota("u_0", "scores"):
+        pass
+    with pytest.raises(RuntimeError), quotas.use_quota("u_0", "scores"):
+        raise RuntimeError("failed")
+    a = bi.summary()
+    assert a["registered"] == 1 and a["excluded"] == 3 and a["units_scores"] == 1
+    assert a["active7"] == 0 and a["members"][0]["seen"] is None
+    assert len(bi.summary(True)["members"]) == 4
+    auth.set_session_cookie(Response(), "u_0", "person@example.test", "Demo", version=1)
+    (tmp_path / "users/u_0/daily_usage.json").unlink()
+    a = bi.summary()
+    assert a["members"][0]["login"] and a["active7"] == 1
+    assert a["scores"] == 0 and a["units_scores"] == 1
+    bi.forget("u_0")
+    assert bi.summary()["units_scores"] == 0
+
+
+def test_stage_and_branded_preview(app):
+    from collections import Counter
+
+    import beta_insights as bi
+
+    path = "/api/admin/beta-insights/preview/"
+    assert app.get(path + "setup").status_code == 401
+    login("ordinary")
+    assert app.get(path + "setup").status_code == 403
+    login("admin")
+    row = Counter()
+    for key, stage in [
+        (None, "setup"),
+        ("resume", "ready"),
+        ("jobs", "imported"),
+        ("model_scores", "scored"),
+        ("tailored", "documents"),
+        ("applied", "applied"),
+    ]:
+        if key:
+            row[key] += 1
+        assert bi.segment(row) == stage
+        res = app.get(path + stage)
+        assert res.is_success and res.headers["cache-control"] == "no-store"
+        assert "Job Search HQ logo" in res.json()["html"]
+        assert "unsubscribe" in res.json()["text"]
+    assert app.get(path + "internal").status_code == 404
+    assert app.post(path + "scored").status_code == 405
+    app.delivery.assert_not_called()

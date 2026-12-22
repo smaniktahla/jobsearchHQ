@@ -185,13 +185,21 @@ def confirm(data: Confirmation, tasks: BackgroundTasks):
 
 
 @router.get("/api/admin/beta-insights")
-def insights(response: Response, user=ADMIN):
+def insights(response: Response, include_all: bool = False, user=ADMIN):
     if not enabled():
         raise HTTPException(404)
     response.headers.update(NO_STORE)
     with ledger() as db:
         stats = beta_insights.queue_stats(db)
-    return {"requests": stats, "accounts": beta_insights.summary()}
+    return {"requests": stats, "accounts": beta_insights.summary(include_all)}
+
+
+@router.get("/api/admin/beta-insights/preview/{stage}")
+def outreach_preview(stage: str, response: Response, user=ADMIN):
+    if not enabled() or stage not in beta_insights.OUTREACH:
+        raise HTTPException(404)
+    response.headers.update(NO_STORE)
+    return beta_insights.preview(stage)
 
 
 @router.get("/api/admin/beta-requests")

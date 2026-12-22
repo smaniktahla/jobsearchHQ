@@ -426,6 +426,9 @@ def set_session_cookie(response, user_id: str, email: str, name: str, secure: bo
         samesite="lax",
         secure=secure,
     )
+    if beta_review_enabled():
+        import beta_insights
+        beta_insights.record(user_id, login=True)
 
 
 def get_session_from_cookie(request: Request) -> Optional[dict]:
