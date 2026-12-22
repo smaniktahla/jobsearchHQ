@@ -1,0 +1,8 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /auth/
+Disallow: /setup
+Disallow: /accept-invite
+
+Sitemap: https://jobsearchhq.example/sitemap.xml

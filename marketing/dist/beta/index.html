@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Beta Access, Onboarding &amp; Contact — Job Search HQ</title>
+  <meta name="description" content="Request Hosted Private Beta access to Job Search HQ, sign in to your workspace, self-host with Docker Compose, or send feedback.">
+  <link rel="canonical" href="https://jobsearchhq.example/beta/">
+  <meta name="robots" content="index, follow">
+  <meta name="theme-color" content="#1d4ed8">
+  <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Job Search HQ">
+  <meta property="og:title" content="Beta Access, Onboarding &amp; Contact — Job Search HQ">
+  <meta property="og:description" content="Request Hosted Private Beta access to Job Search HQ, sign in to your workspace, self-host with Docker Compose, or send feedback.">
+  <meta property="og:url" content="https://jobsearchhq.example/beta/">
+  <meta property="og:image" content="https://jobsearchhq.example/assets/og-card.svg">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Beta Access, Onboarding &amp; Contact — Job Search HQ">
+  <meta name="twitter:description" content="Request Hosted Private Beta access to Job Search HQ, sign in to your workspace, self-host with Docker Compose, or send feedback.">
+  <meta name="twitter:image" content="https://jobsearchhq.example/assets/og-card.svg">
+  <script>
+    (function(){
+      try {
+        var s = localStorage.getItem('jshq-theme') || 'system';
+        var t = (s === 'light' || s === 'dark') ? s : (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+        document.documentElement.setAttribute('data-theme', t);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/styles.css">
+  
+  <!-- Analytics disabled (privacy-first default; configure marketing/brand.config.json to enable) -->
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+
+  <header class="site-header" role="banner">
+    <div class="container header-inner">
+      <a class="brand-link" href="/">
+        <img class="brand-mark" src="/assets/favicon.svg" alt="" width="32" height="32">
+        <span>Job Search HQ</span>
+        <span class="brand-beta-pill">Private Beta</span>
+      </a>
+
+      <nav aria-label="Primary navigation">
+        <ul class="nav-links">
+          <li><a href="/">Overview</a></li>
+          <li><a href="/features/">Features</a></li>
+          <li><a href="/pricing/">Pricing &amp; Beta</a></li>
+          <li><a href="/faq/">FAQ</a></li>
+          <li><a href="/beta/" aria-current="page">Beta Access</a></li>
+        </ul>
+      </nav>
+
+      <div class="header-actions">
+        <button type="button" id="theme-toggle" class="theme-btn" aria-label="Toggle color theme" aria-pressed="false">☾</button>
+        <a class="btn btn-ghost btn-sign-in" href="/auth/login">Sign in</a>
+        <a class="btn btn-primary" href="/beta/">Join Beta</a>
+        <button type="button" id="mobile-menu-btn" class="mobile-menu-btn" aria-label="Open menu" aria-expanded="false" aria-controls="mobile-nav">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <nav id="mobile-nav" class="mobile-nav" aria-label="Mobile navigation" hidden>
+      <ul>
+        <li><a href="/">Overview</a></li>
+        <li><a href="/features/">Features</a></li>
+        <li><a href="/pricing/">Pricing &amp; Beta</a></li>
+        <li><a href="/faq/">FAQ</a></li>
+        <li><a href="/beta/" aria-current="page">Beta Access</a></li>
+      </ul>
+      <div class="mobile-nav-actions">
+        <a class="btn btn-secondary" href="/auth/login">Sign in to workspace</a>
+        <a class="btn btn-primary" href="/beta/">Request Beta Access</a>
+      </div>
+    </nav>
+  </header>
+
+  <main id="main-content" tabindex="-1">
+    <section class="page-banner">
+      <div class="container">
+        <div class="eyebrow">Onboarding &amp; Contact</div>
+        <h1>Get started with Job Search HQ</h1>
+        <p class="lead" style="max-width:740px;">
+          Sign in to an existing workspace, accept an admin invite, request Hosted Private Beta access, or
+          deploy the MIT-licensed self-hosted edition with Docker Compose.
+        </p>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="container">
+        <div class="grid-3" style="margin-bottom:44px;">
+          <article class="card">
+            <div class="card-top">
+              <h3 style="margin:0;">Existing User</h3>
+              <span class="badge badge-available">Live Route</span>
+            </div>
+            <p style="margin-bottom:16px;">Already have an account on this workspace? Sign in at <code>/auth/login</code> with your email/password or configured OIDC SSO.</p>
+            <a class="btn btn-primary" style="margin-top:auto;" href="/auth/login">Sign in to workspace</a>
+          </article>
+
+          <article class="card">
+            <div class="card-top">
+              <h3 style="margin:0;">Have an Invite Link?</h3>
+              <span class="badge badge-beta">7-Day One-Time</span>
+            </div>
+            <p style="margin-bottom:16px;">Admin invites open on <code>/accept-invite?token=...</code> where you set your own name and password, then launch the first-login setup wizard.</p>
+            <span style="margin-top:auto;font-size:0.84rem;color:var(--text-muted);">Open the exact link sent by your workspace admin.</span>
+          </article>
+
+          <article class="card">
+            <div class="card-top">
+              <h3 style="margin:0;">Self-Hosting Locally?</h3>
+              <span class="badge badge-available">Docker</span>
+            </div>
+            <p style="margin-bottom:16px;">Fresh self-hosted deployments create their first admin account at <code>/setup</code> (protected by <code>JSHQ_SETUP_TOKEN</code> if set).</p>
+            <a class="btn btn-secondary" style="margin-top:auto;" href="#self-host">View Docker Quick Start</a>
+          </article>
+        </div>
+
+        <div class="grid-2" id="feedback" style="align-items:start;">
+          <div class="form-card">
+            <div class="eyebrow">Hosted Private Beta &amp; Feedback</div>
+            <h2 style="font-size:1.55rem;">Request beta access or send feedback</h2>
+            <p class="lead" style="font-size:0.93rem;margin-bottom:20px;">
+              Hosted workspaces are onboarded in small invite-only cohorts. Submit your details below to
+              request an invite or share product feedback.
+            </p>
+            <form id="beta-request-form" data-brand="Job Search HQ" data-endpoint="" data-mailto="beta@jobsearchhq.example" novalidate>
+              <div class="field">
+                <label for="bf-name">Your name</label>
+                <input type="text" id="bf-name" name="name" autocomplete="name" required aria-required="true" placeholder="Alex Morgan">
+              </div>
+              <div class="field">
+                <label for="bf-email">Email address</label>
+                <input type="email" id="bf-email" name="email" autocomplete="email" required aria-required="true" placeholder="you@example.com">
+              </div>
+              <div class="field">
+                <label for="bf-interest">What are you reaching out about?</label>
+                <select id="bf-interest" name="interest">
+                  <option value="Hosted Private Beta">Request Hosted Private Beta invite</option>
+                  <option value="Self-Hosting Question">Self-hosting / Docker setup question</option>
+                  <option value="Product Feedback">Product feedback or feature idea</option>
+                  <option value="Partnership / Commercial">Commercial or team inquiry</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="bf-focus">Target roles or search tracks (optional)</label>
+                <input type="text" id="bf-focus" name="searchFocus" placeholder="e.g., Director of Engineering W-2 + Remote Contract">
+              </div>
+              <div class="field">
+                <label for="bf-ai">Preferred AI provider (optional)</label>
+                <select id="bf-ai" name="aiProvider">
+                  <option value="Undecided">Not decided yet</option>
+                  <option value="Anthropic (Claude)">Anthropic (Claude)</option>
+                  <option value="Google Gemini">Google Gemini</option>
+                  <option value="OpenAI / Compatible">OpenAI or compatible endpoint</option>
+                  <option value="Local Ollama">Local Ollama</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="bf-notes">Message / workflow notes (optional)</label>
+                <textarea id="bf-notes" name="notes" placeholder="Tell us what you want to streamline in your job search..."></textarea>
+              </div>
+              <div style="display:flex;flex-wrap:wrap;gap:10px;">
+                <button type="submit" class="btn btn-primary">Send Request</button>
+                <button type="button" id="copy-beta-request" class="btn btn-secondary">Copy Summary</button>
+              </div>
+              <div id="beta-form-status" class="form-status" role="status" aria-live="polite"></div>
+              <p class="field-hint">
+                You can also email <a href="mailto:beta@jobsearchhq.example">beta@jobsearchhq.example</a> directly or open a public issue on
+                <a href="https://github.com/smaniktahla/jobsearchHQ/issues" rel="noopener noreferrer">GitHub Issues</a>.
+              </p>
+            </form>
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:20px;">
+            <div class="card" id="self-host">
+              <h3>Self-Host Quick Start</h3>
+              <p style="margin-bottom:12px;">Requires Docker with the Compose plugin.</p>
+              <pre><code>git clone https://github.com/smaniktahla/jobsearchHQ.git
+cd jobsearchHQ
+docker compose up -d --build
+# Create first admin at http://localhost:8094/setup</code></pre>
+              <p style="font-size:0.86rem;margin-top:12px;">
+                For network-accessible deployments, set <code>JSHQ_SETUP_TOKEN</code> in your container
+                environment before exposing port <code>8094</code>.
+              </p>
+            </div>
+
+            <div class="card">
+              <h3>In-App Feedback for Signed-In Users</h3>
+              <p>
+                Signed-in users on instances configured with a ticket backend can press <code>?</code> to open
+                the Help drawer and submit <strong>I need more help</strong>, <strong>Something isn't right</strong>,
+                or <strong>I have an idea</strong>—including an optional screenshot editor that lets you black out
+                private information before sending.
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer" role="contentinfo">
+    <div class="container">
+      <div class="footer-grid">
+        <div>
+          <a class="brand-link" href="/">
+            <img class="brand-mark" src="/assets/favicon.svg" alt="" width="28" height="28">
+            <span>Job Search HQ</span>
+          </a>
+          <p class="lead" style="font-size:0.9rem;margin-top:12px;">
+            Intelligent, private job-search management. Discover roles across boards and company career sites,
+            score fit transparently, prepare Word documents, and stay in control before you apply.
+          </p>
+          <p style="font-size:0.8rem;color:var(--text-muted);margin-top:10px;">
+            Private Beta — commercial brand finalization in progress. Core software is MIT-licensed.
+          </p>
+        </div>
+
+        <div class="footer-col">
+          <h3>Product</h3>
+          <ul>
+            <li><a href="/">Overview</a></li>
+            <li><a href="/features/">Features &amp; Architecture</a></li>
+            <li><a href="/pricing/">Pricing &amp; Beta</a></li>
+            <li><a href="/faq/">Frequently Asked Questions</a></li>
+          </ul>
+        </div>
+
+        <div class="footer-col">
+          <h3>Workspace</h3>
+          <ul>
+            <li><a href="/auth/login">Sign in</a></li>
+            <li><a href="/beta/">Request Private Beta</a></li>
+            <li><a href="/beta/#self-host">Self-Host with Docker</a></li>
+            <li><a href="https://github.com/smaniktahla/jobsearchHQ" rel="noopener noreferrer">GitHub Repository</a></li>
+          </ul>
+        </div>
+
+        <div class="footer-col">
+          <h3>Legal &amp; Trust</h3>
+          <ul>
+            <li><a href="/privacy/">Privacy Policy</a></li>
+            <li><a href="/terms/">Terms of Service</a></li>
+            <li><a href="/beta/#feedback">Contact &amp; Feedback</a></li>
+            <li><a href="/sitemap.xml">Sitemap</a></li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="footer-bottom">
+        <span>&copy; 2026 Job Search HQ (JSHQ). Open-source core released under the MIT License.</span>
+        <span>Built for clarity — zero ads, zero recruiter resume-reselling, zero blind auto-applying.</span>
+      </div>
+    </div>
+  </footer>
+
+  <script src="/assets/site.js" defer></script>
+</body>
+</html>

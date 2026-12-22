@@ -1,0 +1,40 @@
+{
+  "_comment": "Centralized brand and deployment configuration. Edit these values and run `python3 marketing/build.py` to rebrand or re-target every page, 404.html, og-card.svg, canonical URL, sitemap.xml, robots.txt, and JSON-LD block.",
+  "brand": {
+    "name": "Job Search HQ",
+    "shortName": "JSHQ",
+    "tagline": "Your job search is a pipeline. Run it like one.",
+    "description": "An intelligent, private job-search workspace that discovers roles across boards and company career sites, scores fit transparently with your choice of AI provider, drafts tailored Word resumes and cover letters, researches hiring contacts, and tracks every follow-up.",
+    "workingNameNotice": "Private Beta — commercial brand finalization in progress",
+    "domain": "jobsearchhq.example",
+    "siteUrl": "https://jobsearchhq.example",
+    "copyrightHolder": "Job Search HQ",
+    "license": "MIT"
+  },
+  "urls": {
+    "appBaseUrl": "",
+    "signInPath": "/auth/login",
+    "setupPath": "/setup",
+    "acceptInvitePath": "/accept-invite",
+    "apiDocsPath": "/docs",
+    "githubRepoUrl": "https://github.com/smaniktahla/jobsearchHQ",
+    "issuesUrl": "https://github.com/smaniktahla/jobsearchHQ/issues"
+  },
+  "contact": {
+    "betaEmail": "beta@jobsearchhq.example",
+    "supportEmail": "support@jobsearchhq.example",
+    "privacyEmail": "privacy@jobsearchhq.example",
+    "betaFormEndpoint": ""
+  },
+  "beta": {
+    "statusLabel": "Private Beta",
+    "cohortNote": "Invite-only hosted beta alongside the MIT-licensed self-hosted release.",
+    "targetLaunch": "December 2026"
+  },
+  "analytics": {
+    "provider": "none",
+    "plausibleDomain": "",
+    "plausibleScriptSrc": "https://plausible.io/js/script.js",
+    "cloudflareToken": ""
+  }
+}

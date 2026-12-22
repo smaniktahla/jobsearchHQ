@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-label="Job Search HQ social preview">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="55%" stop-color="#172554"/>
+      <stop offset="100%" stop-color="#1e3a8a"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="630" fill="url(#g)"/>
+  <circle cx="1040" cy="110" r="240" fill="#2563eb" opacity="0.16"/>
+  <circle cx="140" cy="560" r="220" fill="#34d399" opacity="0.12"/>
+  <rect x="72" y="64" width="168" height="38" rx="19" fill="#fbbf24" opacity="0.18" stroke="#fbbf24" stroke-opacity="0.55"/>
+  <text x="156" y="89" text-anchor="middle" fill="#fde68a" font-family="Inter, -apple-system, sans-serif" font-size="16" font-weight="700" letter-spacing="1">PRIVATE BETA</text>
+  <text x="72" y="210" fill="#ffffff" font-family="Inter, -apple-system, sans-serif" font-size="68" font-weight="800" letter-spacing="-1.5">Job Search HQ</text>
+  <text x="72" y="278" fill="#bfdbfe" font-family="Inter, -apple-system, sans-serif" font-size="34" font-weight="600">Your job search is a pipeline. Run it like one.</text>
+  <text x="72" y="360" fill="#cbd5e1" font-family="Inter, -apple-system, sans-serif" font-size="24">Multi-board &amp; company search  ·  Transparent 0–10 fit scoring</text>
+  <text x="72" y="400" fill="#cbd5e1" font-family="Inter, -apple-system, sans-serif" font-size="24">Tailored Word (.docx) resumes &amp; cover letters  ·  BYO AI &amp; human approval</text>
+  <rect x="72" y="480" width="1056" height="82" rx="14" fill="#0f172a" fill-opacity="0.6" stroke="#60a5fa" stroke-opacity="0.35"/>
+  <text x="104" y="530" fill="#34d399" font-family="JetBrains Mono, monospace" font-size="22" font-weight="700">JSHQ</text>
+  <text x="200" y="530" fill="#e2e8f0" font-family="Inter, -apple-system, sans-serif" font-size="21">Anthropic · Gemini · OpenAI · Ollama</text>
+  <text x="1096" y="530" text-anchor="end" fill="#93c5fd" font-family="JetBrains Mono, monospace" font-size="20">jobsearchhq.example</text>
+</svg>
