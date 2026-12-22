@@ -15,6 +15,14 @@
 :root[data-theme="dark"]{color-scheme:dark}
 *{margin:0;padding:0;box-sizing:border-box}body{font-family:'Inter',-apple-system,sans-serif;background:var(--bg);color:var(--text);line-height:1.5}
 .app{display:flex;min-height:100vh}.sidebar{width:220px;background:var(--surface);border-right:1px solid var(--border);padding:20px 0;flex-shrink:0;position:fixed;height:100vh;overflow-y:auto;display:flex;flex-direction:column}.main{flex:1;margin-left:220px;padding:24px 32px}
+/* Author: Codex */
+#tier-usage{margin:-8px 16px 14px;padding:0 3px 12px;border-bottom:1px solid var(--border);font-size:12px}
+#tier-usage header,#tier-usage div{display:flex;align-items:center;justify-content:space-between}
+#tier-usage header{margin-bottom:6px;color:var(--text-dim);font-size:11px}
+#tier-usage span{border-radius:999px;padding:3px 10px;background:color-mix(in srgb,var(--accent) 13%,var(--surface));color:var(--accent);font-size:12px;font-weight:700}
+#tier-usage div{line-height:1.8;color:var(--text-dim)}
+#tier-usage b{color:var(--text);font-variant-numeric:tabular-nums}
+#tier-usage b.empty{color:var(--red)}
 .logo{padding:0 20px 24px;font-size:14px;font-weight:700;color:var(--accent);letter-spacing:1px;text-transform:uppercase}
 .nav-item{display:flex;align-items:center;gap:10px;padding:10px 20px;color:var(--text-dim);cursor:pointer;font-size:14px;transition:all .15s}.nav-item:hover,.nav-item.active{color:var(--text);background:var(--surface2)}.nav-item.active{border-left:3px solid var(--accent)}.nav-item svg{width:18px;height:18px;flex-shrink:0}.nav-badge{background:var(--red);color:#fff;font-size:10px;font-weight:700;padding:1px 6px;border-radius:8px;margin-left:auto}
 .card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:20px}.card-header{font-size:13px;font-weight:600;color:var(--text-dim);text-transform:uppercase;letter-spacing:.5px;margin-bottom:12px}
@@ -182,6 +190,12 @@ input,textarea,select{background:var(--surface2);border:1px solid var(--border);
 <div class="app">
 <nav class="sidebar" id="sidebar">
   <div class="logo"><img src="/static/logo.png" alt="" width="32" height="32"> Job Search HQ</div>
+  <section id="tier-usage" hidden aria-label="Free tier remaining today">
+    <header><span>Free Tier</span>Left today</header>
+    <div>Job scores <b data-quota="scores"></b></div>
+    <div>Tailored résumés <b data-quota="resumes"></b></div>
+    <div>Cover letters <b data-quota="cover_letters"></b></div>
+  </section>
   <div class="nav-item active" data-view="dashboard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>Dashboard</div>
   <div class="nav-item" data-view="add"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>Add Job</div>
   <button class="nav-item" data-inbox-entry data-view="inbox" hidden style="font-family:inherit;background-color:transparent;border:0;width:100%"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m2 5 10 8 10-8"/></svg>Job Inbox</button>
@@ -1371,7 +1385,15 @@ document.querySelectorAll('.tab').forEach(t=>t.addEventListener('click',()=>{doc
 async function _api(path,opts={}){const res=await fetch(API+path,{headers:{'Content-Type':'application/json'},...opts,body:opts.body?JSON.stringify(opts.body):undefined});if(res.status===401){window.location.href='/auth/login';return;}if(res.status===503){window.location.href='/setup';return;}if(!res.ok){const err=await res.json().catch(()=>({}));throw new Error(err.detail||res.statusText)}return res.json()}
 let _inflight=0,_topTimer=null;
 const _QUIET=/\/status(\?|$)|^\/api\/search\/status\/|^\/api\/activity|^\/api\/resumes\/missing/;
-async function api(path,opts){const q=_QUIET.test(path);if(!q)_busyBar(1);try{return await _api(path,opts)}finally{if(!q)_busyBar(-1)}}
+async function api(path,opts){
+  const q=_QUIET.test(path);
+  if(!q)_busyBar(1);
+  try{return await _api(path,opts)}
+  finally{
+    if(!q)_busyBar(-1);
+    if(opts?.method==='POST'&&/\/(score|score-batch|tailored-resume|cover-letters|extract-from-resume)$/.test(path))refreshUsageSoon();
+  }
+}
 function _busyBar(d){_inflight+=d;const b=document.getElementById('topbar');if(_inflight>0){if(!_topTimer)_topTimer=setTimeout(()=>b.classList.add('on'),150)}else{_inflight=0;clearTimeout(_topTimer);_topTimer=null;b.classList.remove('on')}}
 function skelRows(n){return Array.from({length:n},()=>'<div class="skel-row"><div class="skel"></div><div class="skel"></div><div class="skel"></div></div>').join('')}
 // Dashboard
@@ -1482,6 +1504,7 @@ async function runSearch(){
   const jobs=sites.map(site=>runBoardTask(site,{...baseParams,sites:[site]},statuses));
   if(companySites.length)jobs.push(runBoardTask('company_site',{...baseParams,sites:[],company_sites:companySites},statuses));
   await Promise.all(jobs);
+  if(baseParams.auto_score)refreshUsageSoon();
   stopBtn.style.display='none';
   document.getElementById('btn-search').disabled=false;
 }
@@ -1558,6 +1581,7 @@ function resumeScoringPoll(){
     }
     if(s.errors>0){errEl.style.display='block';errEl.textContent=`${s.errors} error${s.errors===1?'':'s'} so far — last: ${s.error_msgs[s.error_msgs.length-1]}`;}
     if(!s.running){
+      refreshUsageSoon();
       clearInterval(_scorePollInterval);_scorePollInterval=null;
       fill.style.width='100%';pct.textContent='100%';
       label.textContent=`Done: ${s.scored} scored, ${s.errors} error${s.errors===1?'':'s'}`;
@@ -1604,6 +1628,7 @@ async function scoreAllUnscored(){
       errEl.textContent=`${s.errors} error${s.errors===1?'':'s'} so far — last: ${s.error_msgs[s.error_msgs.length-1]}`;
     }
     if(!s.running){
+      refreshUsageSoon();
       clearInterval(_scorePollInterval);
       _scorePollInterval=null;
       fill.style.width='100%';
@@ -2269,20 +2294,46 @@ function _fmtQuotaSummary(u){
   const fmt=(label,obj)=>obj.limit>0?`${label}: ${obj.used}/${obj.limit}`:`${label}: ${obj.used}/∞`;
   return `${fmt('Scores',u.scores)} · ${fmt('Resumes',u.resumes)} · ${fmt('Letters',u.cover_letters)}`;
 }
+// Account and sidebar always use the same server-side quota day and counters.
+let usageTimer,usageRequest=0;
+function refreshUsageSoon(){
+  clearTimeout(usageTimer);
+  usageTimer=setTimeout(loadAccountUsage,250);
+}
 async function loadAccountUsage(){
+  const request=++usageRequest;
+  const tier=document.getElementById('tier-usage');
   const card=document.getElementById('acct-usage-card');
   const body=document.getElementById('acct-usage-body');
-  if(!card||!body)return;
   try{
-    const u=await api('/api/config/usage');
-    if(u&&u.has_any_limit){
-      card.style.display='block';
-      body.textContent=`Today (${u.date}): ${_fmtQuotaSummary(u)} · Resets daily.`;
-    }else{
-      card.style.display='none';
+    const res=await fetch(API+'/api/config/usage',{cache:'no-store'});
+    if(!res.ok)throw Error();
+    const u=await res.json();
+    if(request!==usageRequest)return;
+    tier.hidden=true;
+    card.style.display='none';
+    if(!u.has_any_limit)return;
+    body.textContent=`Today (${u.date}): ${_fmtQuotaSummary(u)} · Resets daily.`;
+    card.style.display='block';
+    // There is no subscription field yet. Hosted free accounts have daily caps.
+    if(!window._currentUser||window._currentUser.is_admin)return;
+    for(const el of tier.querySelectorAll('[data-quota]')){
+      const {used,limit}=u[el.dataset.quota];
+      const left=Math.max(0,limit-used);
+      el.textContent=limit>0?String(left):'Unlimited';
+      el.classList.toggle('empty',limit>0&&left===0);
     }
-  }catch(e){}
+    tier.hidden=false;
+  }catch{
+    if(request===usageRequest){tier.hidden=true;card.style.display='none'}
+  }
 }
+document.addEventListener('visibilitychange',()=>{
+  if(!document.hidden&&window._currentUser)refreshUsageSoon();
+});
+setInterval(()=>{
+  if(!document.hidden&&window._currentUser&&!window._currentUser.is_admin)loadAccountUsage();
+},60000);
 async function loadNewUserDefaults(){
   const d=await api('/api/admin/new-user-defaults').catch(()=>null);if(!d)return;
   document.getElementById('nud-ai-enabled').checked=!!d.ai_enabled;
@@ -3202,7 +3253,7 @@ async function refreshMissingResumes(){
       if(!_missingTimer)_missingTimer=setInterval(refreshMissingResumes,4000);
       return;
     }
-    if(_missingTimer){clearInterval(_missingTimer);_missingTimer=null;
+    if(_missingTimer){refreshUsageSoon();clearInterval(_missingTimer);_missingTimer=null;
       if(run.finished_at)_missingLast=`Last run${run.cancelled?' (stopped)':''}: ${run.generated||0} generated, ${(run.errors||[]).length} failed.`;}
     const last=_missingLast?' '+_missingLast:'';
     show((r.count?`${r.count} job${r.count>1?'s':''} scoring ≥ ${r.threshold} need documents: ${r.missing_resumes} missing a tailored resume, ${r.missing_letters} missing cover letters.`:`Every job scoring ≥ ${r.threshold} has a tailored resume and cover letters.`)+last,!r.count,false);
@@ -3548,6 +3599,7 @@ api('/api/config').then(c=>{if(c.resume_labels)resumeLabels=c.resume_labels;netw
 });
 api('/api/auth/me').then(u=>{
   window._currentUser=u;
+  if(u&&!u.is_admin)refreshUsageSoon();
   maybeStartWizard();
   const ce=document.getElementById('cron-example');if(ce)ce.textContent='0 9 * * * curl -s -X POST '+location.origin+'/api/follow-ups/send-digest';
   const nameEl=document.getElementById('nav-user-name');
