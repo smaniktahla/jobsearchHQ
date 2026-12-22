@@ -54,6 +54,7 @@ from auth import (
 import local_users
 import invites
 import account_recovery
+import beta_requests
 import transactional_email
 from pydantic import BaseModel
 from models import (
@@ -96,6 +97,7 @@ from feedback import router as feedback_router
 
 app = FastAPI(title="Job Search HQ", version="2.2")
 app.include_router(account_recovery.router)
+app.include_router(beta_requests.router)
 
 
 class _RedactInviteAccess(logging.Filter):
@@ -426,6 +428,20 @@ def _send_invitation(invite: dict, link: str) -> dict:
     return {**invite, "link": link, "emailed": status == "submitted", "delivery_status": status}
 
 
+@app.post("/api/admin/beta-requests/{request_id}/{action}")
+def review_beta_request(request_id: str, action: str, request: Request,
+                        admin: User = Depends(require_admin_session)):
+    if request.headers.get("x-beta-review") != "1" or request.headers.get("sec-fetch-site", "same-origin") != "same-origin":
+        raise HTTPException(403)
+    if action == "approve":
+        _invite_link("")
+    invite = beta_requests.decide(request_id, action, admin.id)
+    if not invite:
+        return {"ok": True}
+    delivery = _send_invitation(invite, _invite_link(invite["token"]))
+    return {"ok": True, "delivery_status": delivery["delivery_status"]}
+
+
 @app.get("/api/admin/invites")
 def admin_list_invites(user: User = Depends(get_current_user)):
     require_admin(user)
@@ -544,7 +560,8 @@ def admin_get_sso(user: User = Depends(get_current_user)):
             "configured": is_social_provider_configured(pid, cfg),
         }
     return {
-        "allow_open_signup": bool(cfg.get("sso_allow_open_signup", False)),
+        "allow_open_signup": bool(cfg.get("sso_allow_open_signup", False)) and not beta_requests.enabled(),
+        "beta_review": beta_requests.enabled(),
         "providers": providers_out,
         "oidc": {
             "oidc_issuer": cfg.get("oidc_issuer", ""),
@@ -563,7 +580,8 @@ def admin_save_sso(data: MultiSsoConfig, user: User = Depends(get_current_user))
     """Save multi-provider SSO settings (Google, Microsoft, GitHub, and Custom OIDC)."""
     require_admin(user)
     with edit_system_config() as cfg:
-        cfg["sso_allow_open_signup"] = bool(data.allow_open_signup)
+        if not beta_requests.enabled():
+            cfg["sso_allow_open_signup"] = bool(data.allow_open_signup)
         stored_providers = dict(cfg.get("sso_providers") or {})
         for pid in SOCIAL_PROVIDERS:
             if pid not in data.providers:

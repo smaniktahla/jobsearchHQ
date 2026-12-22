@@ -1140,6 +1140,14 @@ input,textarea,select{background:var(--surface2);border:1px solid var(--border);
     </div>
     <button class="btn btn-ghost btn-sm" onclick="addUser()">Add User</button><span id="users-status" class="text-sm" style="margin-left:8px"></span>
     <hr style="border:none;border-top:1px solid var(--border);margin:16px 0">
+    <section id="beta-review" hidden>
+      <h3>Verified beta requests</h3>
+      <p>Only confirmed email addresses appear here. Approval sends a registration link.</p>
+      <div id="beta-rows"></div>
+      <button class="btn btn-ghost btn-sm" onclick="loadBetaRequests()">Refresh requests</button>
+      <span id="beta-status" role="status"></span>
+      <hr style="border:none;border-top:1px solid var(--border);margin:16px 0">
+    </section>
     <div style="font-size:13px;font-weight:600;margin-bottom:8px">Send an invite</div>
     <p class="text-sm" style="color:var(--text-dim);margin:0 0 10px">Email someone a link to set up their own account, instead of picking a password for them. Sent from your configured email (Settings → Email); if that isn't set up, you'll get a link back to share yourself.</p>
     <div id="invites-list" class="mt-8" style="font-size:13px"></div>
@@ -2350,6 +2358,45 @@ async function deleteUser(id){
   if(!confirm('Delete this user? They will be signed out. Their saved jobs are kept on disk.'))return;
   try{await api('/api/admin/users/'+id,{method:'DELETE'});loadUsers()}catch(e){setStatus('users-status',e.message,false)}
 }
+async function loadBetaRequests(){
+  const panel=document.getElementById('beta-review'),rows=document.getElementById('beta-rows');
+  const status=document.getElementById('beta-status');
+  try{
+    const {enabled,items}=await api('/api/admin/beta-requests');
+    panel.hidden=!enabled;
+    rows.replaceChildren();
+    if(!enabled)return;
+    if(!items.length)rows.textContent='No verified requests awaiting review.';
+    for(const item of items){
+      const card=document.createElement('article');
+      card.className='card mb-8';
+      const title=document.createElement('strong'),feedback=document.createElement('p');
+      title.textContent=item.name+' · '+item.email+' · '+item.state;
+      feedback.textContent=item.feedback||'No optional feedback.';
+      card.append(title,feedback);
+      for(const [action,label] of [['approve','Approve and send link'],['waitlist','Waitlist'],['decline','Decline']]){
+        if(action==='waitlist'&&item.state==='waitlisted')continue;
+        const button=document.createElement('button');
+        button.className='btn btn-ghost btn-sm';
+        button.textContent=label;
+        button.onclick=async()=>{
+          if(!confirm(label+' for '+item.email+'?'))return;
+          button.disabled=true;
+          try{
+            const result=await api('/api/admin/beta-requests/'+item.id+'/'+action,{
+              method:'POST',headers:{'X-Beta-Review':'1'}});
+            status.textContent=action!=='approve'?'Decision saved.':result.delivery_status==='submitted'
+              ?'Invitation submitted for delivery.':'Invitation created. Check pending invitations to resend.';
+            await loadBetaRequests();
+            if(action==='approve')loadInvites();
+          }catch(err){status.textContent=err.message;button.disabled=false}
+        };
+        card.append(button);
+      }
+      rows.append(card);
+    }
+  }catch(err){panel.hidden=false;rows.replaceChildren();status.textContent=err.message}
+}
 async function loadInvites(){
   const list=await api('/api/admin/invites').catch(()=>[]);
   document.getElementById('invites-list').innerHTML=list.map(i=>`<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid var(--border)"><span>${esc(i.email)} <span style="color:var(--text-dim);font-size:11px">pending, expires ${new Date(i.expires_at*1000).toLocaleDateString()}</span></span><span><button class="btn btn-ghost btn-sm" onclick="resendInvite('${i.token}')">Resend</button> <button class="btn btn-ghost btn-sm" onclick="revokeInvite('${i.token}')">Revoke</button></span></div>`).join('')||'<span style="color:var(--text-dim)">No pending invites</span>';
@@ -2385,7 +2432,10 @@ async function loadOidc(){
   const origin=location.origin;
   ['google','microsoft','github'].forEach(p=>{const el=document.getElementById('sso-'+p+'-cb');if(el)el.textContent=origin+'/auth/callback/'+p;});
   const c=await api('/api/admin/sso').catch(()=>null);if(!c)return;
-  document.getElementById('sso-open-signup').checked=!!c.allow_open_signup;
+  const openSignup=document.getElementById('sso-open-signup');
+  openSignup.checked=!!c.allow_open_signup;
+  openSignup.disabled=!!c.beta_review;
+  openSignup.title=c.beta_review?'Open sign-up is disabled during beta review.':'';
   const prov=c.providers||{};
   ['google','microsoft','github'].forEach(p=>{
     const d=prov[p]||{};
@@ -2497,7 +2547,7 @@ async function loadSettings(){
     ['users-card','new-user-defaults-card','sso-card'].forEach(id=>document.getElementById(id).style.display=u.is_admin?'block':'none');
     document.getElementById('sx-nav-admin').style.display=u.is_admin?'':'none';
     if(!u.is_admin&&_sxPage==='admin')showSettingsPage('profile');
-    if(u.is_admin){loadUsers();loadInvites();loadNewUserDefaults();loadOidc();}
+    if(u.is_admin){loadUsers();loadInvites();loadBetaRequests();loadNewUserDefaults();loadOidc();}
     loadAccountUsage();
   }
 

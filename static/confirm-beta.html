@@ -1,0 +1,21 @@
+<!doctype html>
+<!-- Author: Codex | Contributors: Codex | Requested by: Salil | Created: 2026-12-22 | Last revised by: Codex | Status: Draft -->
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer"><title>Confirm your email | Job Search HQ</title>
+<style>body{font:17px/1.55 system-ui;background:#edf3f9;color:#102744}main{max-width:480px;margin:10vh auto;padding:32px;background:white;border-radius:16px}button{background:#9e3e06;color:white;border:none;border-radius:6px;padding:14px;font:inherit;cursor:pointer}</style>
+<main><strong>Job Search HQ · Beta testing</strong><h1>Confirm your email</h1>
+<p id="status" role="status">Submit your beta request for review. If you didn’t make this request, close this page.</p>
+<button>Confirm and submit</button><p><a href="https://ninjamonkey.dev/jobsearchhq/#early-access">Request a new link</a></p></main>
+<script>
+const token=location.hash.slice(1), button=document.querySelector('button'), statusText=document.querySelector('#status');
+history.replaceState(null,'',location.pathname);
+button.onclick=async()=>{
+  button.disabled=true;
+  try {
+    const res=await fetch('/api/beta/confirm',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token})});
+    if(res.status>=500)throw Error();
+    statusText.textContent=res.ok?'Email verified. Our team will review your request. If approved, you’ll receive a registration link by email.':'This link is invalid, expired or already used.';
+    button.hidden=true;
+  } catch {statusText.textContent='We couldn’t confirm your email. Please try again.';button.disabled=false}
+};
+</script></html>

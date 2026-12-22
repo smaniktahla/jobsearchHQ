@@ -685,6 +685,10 @@ def _find_legacy_oidc_workspace_by_email(email: str) -> Optional[str]:
     return None
 
 
+def beta_review_enabled():
+    return len(os.getenv("JSHQ_BETA_INTAKE_SECRET", "")) >= 32
+
+
 def _resolve_social_account(
     provider: str,
     subject: str,
@@ -745,7 +749,7 @@ def _resolve_social_account(
         return user, ""
 
     # 6. Open sign-up (only when explicitly enabled by admin, or first-ever user if no admin exists)
-    if cfg.get("sso_allow_open_signup") or not get_admin_user_id():
+    if (cfg.get("sso_allow_open_signup") and not beta_review_enabled()) or not get_admin_user_id():
         had_admin = bool(get_admin_user_id())
         user = local_users.create_sso_user(name=name, email=norm_email, provider=provider, subject=subject)
         if had_admin:
