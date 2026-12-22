@@ -19,7 +19,8 @@ from collections import defaultdict, deque
 from typing import Optional
 
 import httpx
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+import beta_insights
+from fastapi import BackgroundTasks, APIRouter, Depends, File, Form, HTTPException, UploadFile
 
 from auth import get_current_user
 from models import User
@@ -72,6 +73,7 @@ def feedback_status(user: User = Depends(get_current_user)):
 
 @router.post("/api/feedback", status_code=201)
 async def submit_feedback(
+    tasks: BackgroundTasks,
     type: str = Form(...),
     message: str = Form(...),
     context: str = Form("{}"),
@@ -126,6 +128,7 @@ async def submit_feedback(
         raise HTTPException(429, "You have sent a lot of feedback today. Please try again tomorrow.")
     if r.status_code != 201:
         raise HTTPException(502, FRIENDLY_DOWN)
+    tasks.add_task(beta_insights.record, user.id, feedback=True)
     q.append(now)
     try:
         tid = r.json().get("id", "")

@@ -115,8 +115,128 @@ def test_declined(app):
 
 
 def test_social_signup_cannot_bypass_review(app, monkeypatch):
-    monkeypatch.setattr(auth, "load_system_config", lambda: {"sso_allow_open_signup": True})
-    monkeypatch.setattr(auth, "_find_legacy_oidc_workspace_by_email", lambda email: None)
+    monkeypatch.setattr(
+        auth, "load_system_config", lambda: {"sso_allow_open_signup": True}
+    )
+    monkeypatch.setattr(
+        auth, "_find_legacy_oidc_workspace_by_email", lambda email: None
+    )
     monkeypatch.setattr(beta.local_users, "find_by_sso", lambda *args: None)
-    account, error = auth._resolve_social_account("google", "demo", BODY["email"], True, "Demo")
+    account, error = auth._resolve_social_account(
+        "google", "demo", BODY["email"], True, "Demo"
+    )
     assert account is None and error == "invite_required"
+
+
+def test_notification_after_verification_once(app, monkeypatch):
+    monkeypatch.setattr(beta.local_users, "list_users", list)
+    monkeypatch.setattr(
+        auth,
+        "load_system_config",
+        lambda: {
+            "oidc_email_map": {
+                "owner@example.test": "admin",
+                "other@example.test": "other",
+            }
+        },
+    )
+    token = submit(app)
+    assert app.delivery.call_count == 1
+    assert app.post(CONFIRM, json={"token": token}).is_success
+    assert app.post(CONFIRM, json={"token": token}).status_code == 400
+    assert app.delivery.call_count == 2
+    kind, _, recipient, msg = app.delivery.call_args.args
+    assert (kind, recipient) == ("beta_review", "owner@example.test")
+    for part in (msg.text, msg.html):
+        assert "https://example.test/#settings/admin" in part
+        assert not any(x in part for x in (BODY["email"], BODY["feedback"], token))
+
+
+def test_notification_failure_does_not_lose_request(app, monkeypatch):
+    monkeypatch.setattr(
+        beta.local_users,
+        "list_users",
+        lambda: [{"id": "admin", "email": "owner@example.test"}],
+    )
+    token = submit(app)
+    app.delivery.side_effect = OSError()
+    assert app.post(CONFIRM, json={"token": token}).is_success
+    login("admin")
+    assert app.get(REVIEW).json()["items"][0]["state"] == "verified"
+
+
+def test_insights(app, monkeypatch, tmp_path):
+    import time
+
+    import beta_insights as bi
+
+    path = "/api/admin/beta-insights"
+    assert app.get(path).status_code == 401
+    login("ordinary")
+    assert app.get(path).status_code == 403
+    login("admin")
+    day = int(time.time()) // bi.DAY
+    monkeypatch.setattr(
+        beta.local_users,
+        "list_users",
+        lambda: [
+            {"id": "admin", "created_at": 0},
+            {"id": "u_test", "created_at": (day - 32) * bi.DAY},
+            {"id": "u_new", "created_at": day * bi.DAY},
+        ],
+    )
+    base = tmp_path / "users" / "u_test"
+    for name, content in [
+        ("config.json", '{"onboarding_completed":true}'),
+        ("resumes/base.txt", "private"),
+        ("jobs/1.json", '{"score":{},"applied_at":"yesterday"}'),
+        ("jobs_archive/2.json", "{}"),
+    ]:
+        f = base / name
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(content)
+    bi.record("u_test")
+    bi.record("u_test")
+    bi.record("u_test", feedback=True)
+    with beta.mail.database() as db:
+        db.execute("UPDATE beta_start SET day=?", (day - 40,))
+        db.execute(
+            "INSERT INTO beta_days VALUES(?,?,1,0)", (bi._key("u_test"), day - 25)
+        )
+        db.execute(
+            "INSERT INTO beta_days VALUES(?,?,1,1)", (bi._key("u_test"), day - 61)
+        )
+    token = submit(app)
+    app.post(CONFIRM, json={"token": token})
+    res = app.get(path)
+    assert res.headers["cache-control"] == "no-store"
+    assert res.json()["requests"]["counts"] == {"verified": 1}
+    a = res.json()["accounts"]
+    assert (a["registered"], a["active7"], a["active30"], a["feedback"]) == (2, 1, 1, 1)
+    assert (a["jobs"], a["scored"], a["applied"], a["resume"], a["setup"]) == (
+        2,
+        1,
+        1,
+        1,
+        1,
+    )
+    assert a["retention"]["7"] == {"eligible": 1, "returned": 1}
+    assert a["retention"]["30"] == {"eligible": 1, "returned": 0}
+    assert not any(x in res.text for x in ("u_test", "private", BODY["email"]))
+    assert not (tmp_path / "users" / "u_new").exists()
+    monkeypatch.delenv("JSHQ_BETA_INTAKE_SECRET")
+    assert app.get(path).status_code == 404
+
+
+def test_visit_recorded_once_per_day(app, monkeypatch):
+    monkeypatch.setattr(
+        auth,
+        "get_session_from_cookie",
+        lambda _: {"user_id": "u_member", "email": "test@example.test", "name": "Test"},
+    )
+    monkeypatch.setattr(auth, "session_is_valid", lambda _: True)
+    monkeypatch.setattr(main, "session_is_valid", lambda _: True)
+    for _ in range(2):
+        assert app.get("/api/auth/me").is_success
+    with beta.mail.database() as db:
+        assert db.execute("SELECT opened,tickets FROM beta_days").fetchall() == [(1, 0)]

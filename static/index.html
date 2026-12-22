@@ -1146,6 +1146,12 @@ input,textarea,select{background:var(--surface2);border:1px solid var(--border);
       <div id="beta-rows"></div>
       <button class="btn btn-ghost btn-sm" onclick="loadBetaRequests()">Refresh requests</button>
       <span id="beta-status" role="status"></span>
+      <details class="mt-16" id="beta-insights" ontoggle="if(this.open)loadBetaInsights()">
+        <summary style="cursor:pointer;font-weight:600">Beta activity and retention</summary>
+        <p class="text-sm text-dim">Includes non-admin local and social accounts, including test accounts. Separate OIDC workspaces are excluded.</p>
+        <div id="beta-metrics" aria-live="polite"></div>
+        <button class="btn btn-ghost btn-sm" onclick="loadBetaInsights()">Refresh activity</button>
+      </details>
       <hr style="border:none;border-top:1px solid var(--border);margin:16px 0">
     </section>
     <div style="font-size:13px;font-weight:600;margin-bottom:8px">Send an invite</div>
@@ -2358,6 +2364,51 @@ async function deleteUser(id){
   if(!confirm('Delete this user? They will be signed out. Their saved jobs are kept on disk.'))return;
   try{await api('/api/admin/users/'+id,{method:'DELETE'});loadUsers()}catch(e){setStatus('users-status',e.message,false)}
 }
+// Author: Codex
+async function loadBetaInsights(){
+  const panel=document.getElementById('beta-metrics');
+  panel.textContent='Loading activity…';
+  try{
+    const {requests:r,accounts:a}=await api('/api/admin/beta-insights');
+    const c=r.counts;
+    const group=(title,entries)=>{
+      const heading=document.createElement('h4');
+      heading.textContent=title;
+      const row=document.createElement('div');
+      row.className='stats-row mt-8';
+      for(const [label,value] of entries){
+        const card=document.createElement('div'),count=document.createElement('div'),caption=document.createElement('div');
+        card.className='stat-card';
+        count.className='stat-value';
+        count.textContent=value;
+        caption.className='stat-label';
+        caption.textContent=label;
+        card.append(count,caption);
+        row.append(card);
+      }
+      panel.append(heading,row);
+    };
+    panel.replaceChildren();
+    const mins=r.median_seconds===null?null:Math.round(r.median_seconds/60);
+    const duration=mins===null?'—':mins<1?'<1 min':mins<60?mins+' min':mins<1440?(mins/60).toFixed(1)+' h':(mins/1440).toFixed(1)+' d';
+    group('Verified requests',[['Awaiting review',c.verified||0],['Waitlisted',c.waitlisted||0],['Approved',c.approved||0],['Declined',c.declined||0],['Median time to approval',duration]]);
+    group('Getting started',[['Registered',a.registered],['With a résumé',a.resume],['Setup complete',a.setup]]);
+    group('Saved jobs including archives',[['Total',a.jobs],['Scored',a.scored],['Applied',a.applied]]);
+    group('AI usage today by account time zone',[['Job scores',a.scores],['Tailored résumés',a.resumes],['Cover letters',a.cover_letters]]);
+    const rate=n=>{
+      const {eligible,returned}=a.retention[n];
+      return eligible?returned+' / '+eligible:'—';
+    };
+    const since=new Date(a.since*1000).toISOString().slice(0,10);
+    group('Activity recorded since '+since+' UTC',[['Active · 7 days',a.active7],['Active · 30 days',a.active30],
+      ['Returned on day 7',rate(7)],['Returned on day 30',rate(30)],['Feedback sent · 30 days',a.feedback]]);
+    const note=document.createElement('p');
+    note.className='text-sm text-dim';
+    note.textContent='Active means the account opened the app. Returns count users who opened it exactly 7 or 30 days after registration, among those reaching that day in the last 30 complete UTC days. A dash means there are no eligible accounts or approvals yet.';
+    if(a.unreadable)note.textContent+=' Unreadable jobs skipped: '+a.unreadable;
+    panel.append(note);
+  }catch{panel.textContent='Activity is unavailable. Try refreshing.'}
+}
 async function loadBetaRequests(){
   const panel=document.getElementById('beta-review'),rows=document.getElementById('beta-rows');
   const status=document.getElementById('beta-status');
@@ -2366,6 +2417,7 @@ async function loadBetaRequests(){
     panel.hidden=!enabled;
     rows.replaceChildren();
     if(!enabled)return;
+    if(document.getElementById('beta-insights').open)loadBetaInsights();
     if(!items.length)rows.textContent='No verified requests awaiting review.';
     for(const item of items){
       const card=document.createElement('article');
