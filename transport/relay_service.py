@@ -1,5 +1,7 @@
 """Author: Claude (Claude Code on AI1). Staging-only inbound-email relay.
 
+Contributor: Codex. Staging Worker interoperability.
+
 Receives validated email bytes from the Cloudflare Worker edge (see
 transport/worker/worker.js), runs them through the existing, UNMODIFIED
 sandboxed parser container (Dockerfile.inbox-parser / inbox_parser.py,
@@ -75,7 +77,8 @@ def verify_worker_signature(request_headers, body: bytes) -> None:
         raise HTTPException(401, "bad signature format")
     if not re.fullmatch("[0-9]{10}", stamp) or abs(_now() - int(stamp)) > REPLAY_WINDOW_SECONDS:
         raise HTTPException(401, "stale or malformed timestamp")
-    expected = _sign(_env("JSHQ_RELAY_SECRET").encode(), stamp, body)
+    envelope = request_headers.get("x-relay-envelope", "").encode("utf-8")
+    expected = _sign(_env("JSHQ_RELAY_SECRET").encode(), stamp, envelope + b"\n" + body)
     if not hmac.compare_digest(expected, sig):
         raise HTTPException(401, "signature mismatch")
 
@@ -85,7 +88,7 @@ def run_parser(raw: bytes, image: str | None = None) -> dict[str, Any]:
     invocation as scripts/test_inbox_sandbox.sh. No code from
     inbox_parser.py is reimplemented or modified here."""
     image = image or os.environ.get("JSHQ_RELAY_IMAGE", "jshq-inbox-parser:staging")
-    name = f"jshq-relay-{os.getpid()}-{_now()}"
+    name = f"jshq-relay-{os.getpid()}-{os.urandom(8).hex()}"
     cmd = [
         "timeout", "--kill-after=1", str(DOCKER_TIMEOUT_SECONDS),
         "docker", "run", "--rm", "--name", name,
@@ -178,7 +181,7 @@ async def relay_inbound(request: Request):
     resp = submit_report(report, _env("JSHQ_INBOX_BASE_URL"), _env("JSHQ_INBOX_SECRET"))
     if resp.status_code == 404:
         raise HTTPException(503, "Job Inbox feature disabled on JSHQ side")
-    if resp.status_code >= 400:
+    if resp.status_code != 204:
         raise HTTPException(502, f"JSHQ ingress rejected report: {resp.status_code}")
     return {"state": report["state"]}
 
