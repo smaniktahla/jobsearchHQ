@@ -1504,6 +1504,7 @@ async function runSearch(){
   const jobs=sites.map(site=>runBoardTask(site,{...baseParams,sites:[site]},statuses));
   if(companySites.length)jobs.push(runBoardTask('company_site',{...baseParams,sites:[],company_sites:companySites},statuses));
   await Promise.all(jobs);
+  if(baseParams.auto_score)refreshUsageSoon();
   stopBtn.style.display='none';
   document.getElementById('btn-search').disabled=false;
 }
@@ -1528,7 +1529,6 @@ async function runBoardTask(key,body,statuses){
       lastSearchResults.push(...created);
       const reason=(st.error||(res.errors&&res.errors[0]&&res.errors[0].error)||'');
       statuses[key]={status:st.state==='cancelled'?'cancelled':st.state==='error'?'error':'done',created:created.length,skipped:skipped.length,time:secs(),note:reason};
-      if(body.auto_score)refreshUsageSoon();
       if(created.length)renderSearchResults();
       break;
     }
