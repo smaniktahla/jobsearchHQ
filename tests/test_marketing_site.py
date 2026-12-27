@@ -387,3 +387,15 @@ def test_fastapi_marketing_site_integration(monkeypatch):
     assert str(resp_unauth.path).endswith("marketing/dist/index.html")
     resp_auth = marketing_site.serve_root_or_marketing(None, is_authenticated=True)
     assert str(resp_auth.path).endswith("static/index.html")
+
+
+# Author: Codex
+def test_hosted_free_tier_and_self_hosting():
+    for route in ("/", "/pricing/"):
+        page = BeautifulSoup(EXPECTED_PAGES[route].read_text(), "html.parser")
+        cards = page.select(".pricing-card")
+        assert [card.h3.get_text(strip=True) for card in cards] == ["Free Tier", "Self-Hosted"]
+        assert "20 jobs per day" in cards[0].text
+        assert cards[0].text.count("5 jobs per day") == 2
+        assert "AI included" in cards[0].text
+        assert "Managed Commercial" not in str(page)

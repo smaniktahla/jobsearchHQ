@@ -29,8 +29,8 @@
     })();
   </script>
   <link rel="stylesheet" href="/assets/styles.css">
-    <script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Job Search HQ", "alternateName": "JSHQ", "applicationCategory": "BusinessApplication", "operatingSystem": "Web, Docker (Linux, macOS, Windows)", "description": "An intelligent, private job-search workspace that discovers roles across boards and company career sites, scores fit transparently with your choice of AI provider, drafts tailored Word resumes and cover letters, researches hiring contacts, and tracks every follow-up.", "url": "https://jobsearchhq.example/", "license": "https://opensource.org/licenses/MIT", "offers": [{"@type": "Offer", "name": "Self-Hosted Open Source (MIT)", "price": "0", "priceCurrency": "USD", "availability": "https://schema.org/InStock"}, {"@type": "Offer", "name": "Hosted Private Beta (Invite-Only)", "price": "0", "priceCurrency": "USD", "availability": "https://schema.org/LimitedAvailability"}]}</script>
-  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "Is Job Search HQ another job board?", "acceptedAnswer": {"@type": "Answer", "text": "No. Job Search HQ is a private job-search workspace. It pulls listings from boards you already use (Indeed, LinkedIn, Google, Glassdoor, and ZipRecruiter via JobSpy), company career sites, pasted descriptions, URLs, and forwarded LinkedIn job alert emails—then helps you score, research, tailor documents, and track follow-ups in one place."}}, {"@type": "Question", "name": "Which AI providers are supported, and do I have to pay for a specific model?", "acceptedAnswer": {"@type": "Answer", "text": "JSHQ supports Anthropic (Claude), Google Gemini, OpenAI (or any OpenAI-compatible server), and local Ollama endpoints. You configure a Fast tier (scoring, metadata, research) and a Strong tier (tailored resumes, cover letters, outreach drafts) independently using your own API keys or local hardware."}}, {"@type": "Question", "name": "Does JSHQ automatically submit applications without asking me?", "acceptedAnswer": {"@type": "Answer", "text": "No. A job only enters the Ready-to-Apply queue after it scores at least 5/10, has verified tailored resume and cover letter .docx files on disk, is still an open posting, and receives explicit approval. Additional scheduled search pipelines always require manual approval."}}, {"@type": "Question", "name": "How do multi-lane resumes and additional search pipelines work?", "acceptedAnswer": {"@type": "Answer", "text": "You can upload up to three distinct resumes with custom labels and descriptions. The scorer recommends the best lane for each role, and you can override it for any job. Alongside your primary daily search, you can create up to five additional job pipelines. Each pipeline can have its own keywords, job type, work arrangement, and resume lane. You can filter jobs by pipeline in the Tracker."}}, {"@type": "Question", "name": "What happens to my resume, profile, and job data?", "acceptedAnswer": {"@type": "Answer", "text": "In a self-hosted Docker deployment, all data lives locally in your ./data directory as JSON and Word files—no external database or third-party tracker. In Hosted Private Beta, each user has an isolated per-user data directory. When you run AI scoring or document generation, only the job and profile context needed for that task is sent to the AI provider you chose."}}]}</script>
+    <script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Job Search HQ", "alternateName": "JSHQ", "applicationCategory": "BusinessApplication", "operatingSystem": "Web, Docker (Linux, macOS, Windows)", "description": "An intelligent, private job-search workspace that discovers roles across boards and company career sites, scores fit transparently with your choice of AI provider, drafts tailored Word resumes and cover letters, researches hiring contacts, and tracks every follow-up.", "url": "https://jobsearchhq.example/", "license": "https://opensource.org/licenses/MIT", "offers": [{"@type": "Offer", "name": "Self-Hosted Open Source (MIT)", "price": "0", "priceCurrency": "USD", "availability": "https://schema.org/InStock"}, {"@type": "Offer", "name": "Hosted Free Tier", "price": "0", "priceCurrency": "USD", "availability": "https://schema.org/LimitedAvailability"}]}</script>
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "Is Job Search HQ another job board?", "acceptedAnswer": {"@type": "Answer", "text": "No. Job Search HQ is a private job-search workspace. It pulls listings from boards you already use (Indeed, LinkedIn, Google, Glassdoor, and ZipRecruiter via JobSpy), company career sites, pasted descriptions, URLs, and forwarded LinkedIn job alert emails—then helps you score, research, tailor documents, and track follow-ups in one place."}}, {"@type": "Question", "name": "Which AI providers are supported, and do I have to pay for a specific model?", "acceptedAnswer": {"@type": "Answer", "text": "The hosted Free Tier includes AI without a separate API key. If you self-host, JSHQ supports Anthropic (Claude), Google Gemini, OpenAI (or any OpenAI-compatible server), and local Ollama endpoints. You configure a Fast tier (scoring, metadata, research) and a Strong tier (tailored resumes, cover letters, outreach drafts) independently using your own API keys or local hardware."}}, {"@type": "Question", "name": "Does JSHQ automatically submit applications without asking me?", "acceptedAnswer": {"@type": "Answer", "text": "No. A job only enters the Ready-to-Apply queue after it scores at least 5/10, has verified tailored resume and cover letter .docx files on disk, is still an open posting, and receives explicit approval. Additional scheduled search pipelines always require manual approval."}}, {"@type": "Question", "name": "How do multi-lane resumes and additional search pipelines work?", "acceptedAnswer": {"@type": "Answer", "text": "You can upload up to three distinct resumes with custom labels and descriptions. The scorer recommends the best lane for each role, and you can override it for any job. Alongside your primary daily search, you can create up to five additional job pipelines. Each pipeline can have its own keywords, job type, work arrangement, and resume lane. You can filter jobs by pipeline in the Tracker."}}, {"@type": "Question", "name": "What happens to my resume, profile, and job data?", "acceptedAnswer": {"@type": "Answer", "text": "In a self-hosted Docker deployment, all data lives locally in your ./data directory as JSON and Word files—no external database or third-party tracker. In Hosted Private Beta, each user has an isolated per-user data directory. When you run AI scoring or document generation, only the job and profile context needed for that task is sent to the AI provider you chose."}}]}</script>
   <!-- Analytics disabled (privacy-first default; configure marketing/brand.config.json to enable) -->
 </head>
 <body>
@@ -94,7 +94,7 @@
             <p class="lead">
               Job Search HQ replaces scattered tabs and brittle spreadsheets with one private command center.
               Discover listings across job boards and company career sites, score every role transparently
-              on a 0–10 rubric using your own AI provider, draft tailored Word resumes and cover letters,
+              on a 0–10 rubric using AI, draft tailored Word resumes and cover letters,
               research hiring contacts, and approve every application before it goes out.
             </p>
             <div class="hero-actions">
@@ -103,7 +103,7 @@
               <a class="btn btn-ghost btn-lg" href="/auth/login">Sign in &rarr;</a>
             </div>
             <p class="hero-subnote">
-              MIT-licensed self-hosted core available today. Hosted workspace is invite-only Private Beta (free during beta, BYO AI keys).
+              The hosted Free Tier includes AI. You can also self-host under the MIT License.
             </p>
           </div>
 
@@ -425,59 +425,46 @@
     <section class="section" id="pricing">
       <div class="container">
         <div class="section-header section-header-center">
-          <div class="eyebrow">Transparent Beta &amp; Pricing</div>
-          <h2>Self-host free forever, or join the Private Beta</h2>
+          <div class="eyebrow">Pricing &amp; Beta</div>
+          <h2>Use the Free Tier or host it yourself</h2>
           <p class="lead">
-            No hidden credit markups or surprise subscriptions. Run it on your own machine under the MIT
-            license today, or request an invite to our hosted Private Beta.
+            During beta testing, request access to the hosted Free Tier. Confirm your email and our team will review your request.
           </p>
         </div>
 
-        <div class="grid-3">
-          <article class="pricing-card">
-            <div class="card-top">
-              <h3 style="margin:0;">Self-Hosted Open Source</h3>
-              <span class="badge badge-available">Available</span>
-            </div>
-            <div class="price-figure">$0</div>
-            <div class="price-sub">MIT License · Run with Docker Compose</div>
-            <ul class="check-list" style="margin-bottom:24px;">
-              <li>Full workspace: multi-board search, pipelines, scoring, .docx docs, research &amp; Agent API</li>
-              <li>Local JSON storage in <code>./data</code> with local auth &amp; optional OIDC SSO</li>
-              <li>Bring your own AI keys (Anthropic, Gemini, OpenAI) or run local Ollama at $0 API cost</li>
-            </ul>
-            <a class="btn btn-secondary" href="#self-host">Deploy with Docker</a>
-          </article>
 
+        <div class="grid-2">
           <article class="pricing-card pricing-card-featured">
             <div class="card-top">
-              <h3 style="margin:0;">Hosted Private Beta</h3>
-              <span class="badge badge-beta">Invite-Only</span>
+              <h3 style="margin:0;">Free Tier</h3>
+              <span class="badge badge-beta">Hosted</span>
             </div>
-            <div class="price-figure">$0 <span style="font-size:0.95rem;font-weight:600;color:var(--text-muted);">during beta</span></div>
-            <div class="price-sub">Managed instance · Per-user isolated workspace</div>
+            <div class="price-figure">$0</div>
+            <div class="price-sub">AI included. No credit card or API key required.</div>
             <ul class="check-list" style="margin-bottom:24px;">
-              <li>No Docker or server upkeep — sign in via your one-time 7-day invite link</li>
-              <li>Configure your own AI provider keys &amp; optional people-search keys inside Settings</li>
-              <li>Direct feedback channel with screenshot redaction built into the Help drawer</li>
+              <li>Score up to 20 jobs per day against your resume</li>
+              <li>Tailor your resume for up to 5 jobs per day</li>
+              <li>Draft cover letters for up to 5 jobs per day</li>
+              <li>Check your remaining allowance in the sidebar. Limits reset daily.</li>
             </ul>
-            <a class="btn btn-primary" href="/beta/">Request Beta Invite</a>
+            <a class="btn btn-primary" href="/beta/">Request Beta Access</a>
           </article>
-
           <article class="pricing-card">
             <div class="card-top">
-              <h3 style="margin:0;">Managed Commercial</h3>
-              <span class="badge badge-planned">Planned</span>
+              <h3 style="margin:0;">Self-Hosted</h3>
+              <span class="badge badge-available">MIT License</span>
             </div>
-            <div class="price-figure">TBD</div>
-            <div class="price-sub">Pricing finalized before public GA</div>
+            <div class="price-figure">$0</div>
+            <div class="price-sub">Run the software on your own computer or server.</div>
             <ul class="check-list" style="margin-bottom:24px;">
-              <li>Self-service signup, transparent monthly tiers, and clear usage controls</li>
-              <li>Automated backups, managed updates, and optional bundled AI quota</li>
-              <li>Beta cohorts will receive advance notice before any billing begins</li>
+              <li>Set up your workspace with Docker Compose</li>
+              <li>Keep your resumes and job records on your own server</li>
+              <li>Run AI locally with Ollama or connect your own provider</li>
+              <li>Pay your provider directly for any hosting or paid services you choose</li>
             </ul>
-            <a class="btn btn-secondary" href="/pricing/">Read Pricing &amp; Roadmap</a>
+            <a class="btn btn-secondary" href="/beta/#self-host">Self-Host Quick Start</a>
           </article>
+        </div>
         </div>
       </div>
     </section>
@@ -534,7 +521,7 @@ docker compose up -d --build
         </details>
         <details class="faq-item">
           <summary>Which AI providers are supported, and do I have to pay for a specific model?</summary>
-          <div class="faq-answer"><p>JSHQ supports Anthropic (Claude), Google Gemini, OpenAI (or any OpenAI-compatible server), and local Ollama endpoints. You configure a Fast tier (scoring, metadata, research) and a Strong tier (tailored resumes, cover letters, outreach drafts) independently using your own API keys or local hardware.</p></div>
+          <div class="faq-answer"><p>The hosted Free Tier includes AI without a separate API key. If you self-host, JSHQ supports Anthropic (Claude), Google Gemini, OpenAI (or any OpenAI-compatible server), and local Ollama endpoints. You configure a Fast tier (scoring, metadata, research) and a Strong tier (tailored resumes, cover letters, outreach drafts) independently using your own API keys or local hardware.</p></div>
         </details>
         <details class="faq-item">
           <summary>Does JSHQ automatically submit applications without asking me?</summary>
@@ -562,7 +549,7 @@ docker compose up -d --build
           <div style="max-width:640px;">
             <h2 style="margin-bottom:8px;">Ready to bring order to your job search?</h2>
             <p class="lead" style="font-size:0.98rem;">
-              Join the invite-only Private Beta, self-host the MIT release today, or sign in to your existing workspace.
+              Request access to the hosted Free Tier, self-host the MIT release today, or sign in to your existing workspace.
             </p>
           </div>
           <div style="display:flex;flex-wrap:wrap;gap:10px;">

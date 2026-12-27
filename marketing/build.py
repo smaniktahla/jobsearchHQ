@@ -91,7 +91,7 @@ def software_jsonld(cfg: dict) -> dict:
             },
             {
                 "@type": "Offer",
-                "name": "Hosted Private Beta (Invite-Only)",
+                "name": "Hosted Free Tier",
                 "price": "0",
                 "priceCurrency": "USD",
                 "availability": "https://schema.org/LimitedAvailability",
@@ -116,7 +116,7 @@ def faq_entries(cfg: dict) -> list[dict]:
         {
             "q": "Which AI providers are supported, and do I have to pay for a specific model?",
             "a": (
-                f"{short} supports Anthropic (Claude), Google Gemini, OpenAI (or any OpenAI-compatible server), "
+                f"The hosted Free Tier includes AI without a separate API key. If you self-host, {short} supports Anthropic (Claude), Google Gemini, OpenAI (or any OpenAI-compatible server), "
                 "and local Ollama endpoints. You configure a Fast tier (scoring, metadata, research) and a Strong "
                 "tier (tailored resumes, cover letters, outreach drafts) independently using your own API keys "
                 "or local hardware."
@@ -161,10 +161,9 @@ def faq_entries(cfg: dict) -> list[dict]:
         {
             "q": "How much does it cost?",
             "a": (
-                f"The self-hosted version of {name} is MIT-licensed and free to run with Docker Compose (you only "
-                "cover any cloud AI or people-search API usage you choose to configure, or $0 with local Ollama). "
-                "The hosted workspace is currently in free, invite-only Private Beta; commercial pricing tiers "
-                "will be announced transparently before general availability."
+                "The hosted Free Tier includes AI for up to 20 job scores, 5 tailored resumes, and cover "
+                "letters for 5 jobs per day. You can also self-host for free under the MIT License. "
+                "You cover any hosting or provider fees you choose to incur."
             ),
         },
         {
@@ -448,7 +447,7 @@ def build_home(cfg: dict) -> str:
             <p class="lead">
               {name} replaces scattered tabs and brittle spreadsheets with one private command center.
               Discover listings across job boards and company career sites, score every role transparently
-              on a 0–10 rubric using your own AI provider, draft tailored Word resumes and cover letters,
+              on a 0–10 rubric using AI, draft tailored Word resumes and cover letters,
               research hiring contacts, and approve every application before it goes out.
             </p>
             <div class="hero-actions">
@@ -457,7 +456,7 @@ def build_home(cfg: dict) -> str:
               <a class="btn btn-ghost btn-lg" href="{sign_in}">Sign in &rarr;</a>
             </div>
             <p class="hero-subnote">
-              MIT-licensed self-hosted core available today. Hosted workspace is invite-only Private Beta (free during beta, BYO AI keys).
+              The hosted Free Tier includes AI. You can also self-host under the MIT License.
             </p>
           </div>
 
@@ -779,59 +778,14 @@ def build_home(cfg: dict) -> str:
     <section class="section" id="pricing">
       <div class="container">
         <div class="section-header section-header-center">
-          <div class="eyebrow">Transparent Beta &amp; Pricing</div>
-          <h2>Self-host free forever, or join the Private Beta</h2>
+          <div class="eyebrow">Pricing &amp; Beta</div>
+          <h2>Use the Free Tier or host it yourself</h2>
           <p class="lead">
-            No hidden credit markups or surprise subscriptions. Run it on your own machine under the MIT
-            license today, or request an invite to our hosted Private Beta.
+            During beta testing, request access to the hosted Free Tier. Confirm your email and our team will review your request.
           </p>
         </div>
 
-        <div class="grid-3">
-          <article class="pricing-card">
-            <div class="card-top">
-              <h3 style="margin:0;">Self-Hosted Open Source</h3>
-              <span class="badge badge-available">Available</span>
-            </div>
-            <div class="price-figure">$0</div>
-            <div class="price-sub">MIT License · Run with Docker Compose</div>
-            <ul class="check-list" style="margin-bottom:24px;">
-              <li>Full workspace: multi-board search, pipelines, scoring, .docx docs, research &amp; Agent API</li>
-              <li>Local JSON storage in <code>./data</code> with local auth &amp; optional OIDC SSO</li>
-              <li>Bring your own AI keys (Anthropic, Gemini, OpenAI) or run local Ollama at $0 API cost</li>
-            </ul>
-            <a class="btn btn-secondary" href="#self-host">Deploy with Docker</a>
-          </article>
-
-          <article class="pricing-card pricing-card-featured">
-            <div class="card-top">
-              <h3 style="margin:0;">Hosted Private Beta</h3>
-              <span class="badge badge-beta">Invite-Only</span>
-            </div>
-            <div class="price-figure">$0 <span style="font-size:0.95rem;font-weight:600;color:var(--text-muted);">during beta</span></div>
-            <div class="price-sub">Managed instance · Per-user isolated workspace</div>
-            <ul class="check-list" style="margin-bottom:24px;">
-              <li>No Docker or server upkeep — sign in via your one-time 7-day invite link</li>
-              <li>Configure your own AI provider keys &amp; optional people-search keys inside Settings</li>
-              <li>Direct feedback channel with screenshot redaction built into the Help drawer</li>
-            </ul>
-            <a class="btn btn-primary" href="/beta/">Request Beta Invite</a>
-          </article>
-
-          <article class="pricing-card">
-            <div class="card-top">
-              <h3 style="margin:0;">Managed Commercial</h3>
-              <span class="badge badge-planned">Planned</span>
-            </div>
-            <div class="price-figure">TBD</div>
-            <div class="price-sub">Pricing finalized before public GA</div>
-            <ul class="check-list" style="margin-bottom:24px;">
-              <li>Self-service signup, transparent monthly tiers, and clear usage controls</li>
-              <li>Automated backups, managed updates, and optional bundled AI quota</li>
-              <li>Beta cohorts will receive advance notice before any billing begins</li>
-            </ul>
-            <a class="btn btn-secondary" href="/pricing/">Read Pricing &amp; Roadmap</a>
-          </article>
+{pricing_cards()}
         </div>
       </div>
     </section>
@@ -897,7 +851,7 @@ docker compose up -d --build
           <div style="max-width:640px;">
             <h2 style="margin-bottom:8px;">Ready to bring order to your job search?</h2>
             <p class="lead" style="font-size:0.98rem;">
-              Join the invite-only Private Beta, self-host the MIT release today, or sign in to your existing workspace.
+              Request access to the hosted Free Tier, self-host the MIT release today, or sign in to your existing workspace.
             </p>
           </div>
           <div style="display:flex;flex-wrap:wrap;gap:10px;">
@@ -930,7 +884,7 @@ def build_features(cfg: dict) -> str:
         <h1>Every capability in {name}, honestly labeled</h1>
         <p class="lead" style="max-width:740px;">
           A complete breakdown of what is available in the codebase today, what is opt-in, and what is
-          planned on the commercial roadmap.
+          planned for later.
         </p>
       </div>
     </section>
@@ -1004,9 +958,9 @@ def build_features(cfg: dict) -> str:
                 <td>Built-in page-aware Help drawer (<code>?</code>). When connected to a ticket backend, users can send help/bug/idea messages with an optional screenshot redaction canvas.</td>
               </tr>
               <tr>
-                <td><strong>Self-Service Signup &amp; Commercial Billing</strong></td>
-                <td><span class="badge badge-planned">Planned</span></td>
-                <td>Not yet enabled. Hosted access currently uses invite-only Private Beta; self-service registration and paid tiers are planned prior to commercial GA.</td>
+                <td><strong>Hosted Free Tier</strong></td>
+                <td><span class="badge badge-beta">Beta</span></td>
+                <td>Request access and confirm your email. Once approved, you’ll receive a signup link.</td>
               </tr>
               <tr>
                 <td><strong>Automated Inbox Interview-Status Promotion</strong></td>
@@ -1093,6 +1047,43 @@ def build_features(cfg: dict) -> str:
     )
 
 
+# Author: Codex. Use the same allowances on the overview and pricing pages.
+def pricing_cards() -> str:
+    return """
+        <div class="grid-2">
+          <article class="pricing-card pricing-card-featured">
+            <div class="card-top">
+              <h3 style="margin:0;">Free Tier</h3>
+              <span class="badge badge-beta">Hosted</span>
+            </div>
+            <div class="price-figure">$0</div>
+            <div class="price-sub">AI included. No credit card or API key required.</div>
+            <ul class="check-list" style="margin-bottom:24px;">
+              <li>Score up to 20 jobs per day against your resume</li>
+              <li>Tailor your resume for up to 5 jobs per day</li>
+              <li>Draft cover letters for up to 5 jobs per day</li>
+              <li>Check your remaining allowance in the sidebar. Limits reset daily.</li>
+            </ul>
+            <a class="btn btn-primary" href="/beta/">Request Beta Access</a>
+          </article>
+          <article class="pricing-card">
+            <div class="card-top">
+              <h3 style="margin:0;">Self-Hosted</h3>
+              <span class="badge badge-available">MIT License</span>
+            </div>
+            <div class="price-figure">$0</div>
+            <div class="price-sub">Run the software on your own computer or server.</div>
+            <ul class="check-list" style="margin-bottom:24px;">
+              <li>Set up your workspace with Docker Compose</li>
+              <li>Keep your resumes and job records on your own server</li>
+              <li>Run AI locally with Ollama or connect your own provider</li>
+              <li>Pay your provider directly for any hosting or paid services you choose</li>
+            </ul>
+            <a class="btn btn-secondary" href="/beta/#self-host">Self-Host Quick Start</a>
+          </article>
+        </div>"""
+
+
 def build_pricing(cfg: dict) -> str:
     b = cfg["brand"]
     name = esc(b["name"])
@@ -1100,76 +1091,27 @@ def build_pricing(cfg: dict) -> str:
 
     body = f"""    <section class="page-banner">
       <div class="container">
-        <div class="eyebrow">Pricing &amp; Beta Transparency</div>
-        <h1>Honest access options—no hidden markups</h1>
+        <div class="eyebrow">Pricing &amp; Beta</div>
+        <h1>Two ways to use {name}</h1>
         <p class="lead" style="max-width:740px;">
-          {name} is available today as an MIT-licensed self-hosted application and as a free, invite-only
-          Hosted Private Beta. Commercial subscription tiers are not yet billed and will be published with
-          advance notice before general availability.
+          Get started in your browser with the Free Tier or run the software yourself.
+          During beta testing, we review hosted access requests after you confirm your email.
         </p>
       </div>
     </section>
 
     <section class="section">
       <div class="container">
-        <div class="grid-3">
-          <article class="pricing-card">
-            <div class="card-top">
-              <h3 style="margin:0;">Self-Hosted (MIT)</h3>
-              <span class="badge badge-available">Available Now</span>
-            </div>
-            <div class="price-figure">$0</div>
-            <div class="price-sub">Forever free under the MIT License</div>
-            <ul class="check-list" style="margin-bottom:24px;">
-              <li>Run locally or on your own server via Docker Compose</li>
-              <li>Unlimited pipelines (up to 5 additional tracks per account), jobs, and .docx exports</li>
-              <li>Multi-user local accounts, 7-day invite links, and optional OIDC SSO</li>
-              <li>Bring your own AI keys or run Ollama locally</li>
-            </ul>
-            <a class="btn btn-secondary" href="/beta/#self-host">Self-Host Quick Start</a>
-          </article>
-
-          <article class="pricing-card pricing-card-featured">
-            <div class="card-top">
-              <h3 style="margin:0;">Hosted Private Beta</h3>
-              <span class="badge badge-beta">Current Cohort</span>
-            </div>
-            <div class="price-figure">$0 <span style="font-size:0.95rem;font-weight:600;color:var(--text-muted);">during beta</span></div>
-            <div class="price-sub">Invite-only managed hosting · No card required</div>
-            <ul class="check-list" style="margin-bottom:24px;">
-              <li>Zero server setup — onboard with a one-time invite link</li>
-              <li>Per-user isolated workspace with the first-login setup wizard</li>
-              <li>Connect your own Anthropic, Gemini, OpenAI, or people-search keys</li>
-              <li>Shape the roadmap directly via in-app feedback &amp; beta check-ins</li>
-            </ul>
-            <a class="btn btn-primary" href="/beta/">Request Beta Access</a>
-          </article>
-
-          <article class="pricing-card">
-            <div class="card-top">
-              <h3 style="margin:0;">Managed Commercial</h3>
-              <span class="badge badge-planned">Planned (Pre-GA)</span>
-            </div>
-            <div class="price-figure">TBD</div>
-            <div class="price-sub">Pricing to be announced prior to GA</div>
-            <ul class="check-list" style="margin-bottom:24px;">
-              <li>Self-service account registration and billing portal</li>
-              <li>Managed hosting, backups, and predictable plan tiers</li>
-              <li>Export your full workspace data anytime — zero lock-in</li>
-              <li>No surprise charges: beta users opt in explicitly before any paid plan starts</li>
-            </ul>
-            <a class="btn btn-secondary" href="/beta/">Join Beta Waitlist</a>
-          </article>
+{pricing_cards()}
         </div>
       </div>
     </section>
 
     <section class="section section-alt">
       <div class="container container-narrow">
-        <h2>Understanding Third-Party API Costs (BYO Keys)</h2>
+        <h2>Optional services and costs</h2>
         <p class="lead" style="font-size:0.98rem;margin-bottom:20px;">
-          Because {short} connects directly to the AI and contact-lookup services you choose, you keep full
-          visibility and control over external usage costs:
+          The hosted Free Tier includes AI scoring and drafting. If you connect your own services, their fees may apply.
         </p>
         <div class="table-scroll">
           <table class="data-table">
@@ -1179,7 +1121,7 @@ def build_pricing(cfg: dict) -> str:
             <tbody>
               <tr>
                 <td><strong>AI Providers</strong> (Anthropic, Gemini, OpenAI, Ollama)</td>
-                <td>One provider needed for AI scoring &amp; drafting</td>
+                <td>Included on the hosted Free Tier. Choose a provider when self-hosting.</td>
                 <td>Split Fast vs. Strong tiers (e.g., low-cost or local model for bulk scoring, stronger model only for final resumes). Auto-score and auto-generate are opt-in with score thresholds.</td>
               </tr>
               <tr>
@@ -1202,7 +1144,7 @@ def build_pricing(cfg: dict) -> str:
         cfg,
         route="/pricing/",
         title=f"Pricing & Private Beta — {b['name']}",
-        description=f"Transparent access and pricing for {b['name']}: free MIT-licensed self-hosting, free invite-only Hosted Private Beta, and planned commercial tiers.",
+        description=f"Compare the hosted Free Tier with daily AI allowances and free MIT-licensed self-hosting for {b['name']}.",
         body_html=body,
         jsonld_items=[software_jsonld(cfg)],
     )
@@ -1316,7 +1258,7 @@ def build_beta(cfg: dict) -> str:
             <div class="eyebrow">Hosted Private Beta &amp; Feedback</div>
             <h2 style="font-size:1.55rem;">Request beta access or send feedback</h2>
             <p class="lead" style="font-size:0.93rem;margin-bottom:20px;">
-              Hosted workspaces are onboarded in small invite-only cohorts. Submit your details below to
+              Submit your details below to
               request an invite or share product feedback.
             </p>
             <form id="beta-request-form" data-brand="{name}" data-endpoint="{endpoint}" data-mailto="{beta_email}" novalidate>
