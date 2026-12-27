@@ -1,4 +1,4 @@
-"""Author: Claude (Claude Code on AI1). Mocked tests for transport/relay_service.py.
+"""Author: Claude (Claude Code on AI1). Contributor: Codex. Mocked tests for transport/relay_service.py.
 
 Docker and the JSHQ ingress HTTP call are both mocked here, so this suite
 runs anywhere without a real container runtime or a running JSHQ instance.
@@ -53,10 +53,10 @@ def _sign(secret: str, stamp: str, body: bytes) -> str:
     return hmac.new(secret.encode(), stamp.encode() + b"." + body, hashlib.sha256).hexdigest()
 
 
-def _worker_headers(body: bytes, recipient="jobs-abc123@inbound.staging.invalid", sender="hr@example.test"):
+def _worker_headers(body: bytes, recipient="jobs-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa@inbox.example.invalid", sender="hr@example.test"):
     envelope = json.dumps({"recipient": recipient, "sender": sender, "authenticated": True})
     stamp = str(int(time.time()))
-    sig = _sign(os.environ["JSHQ_RELAY_SECRET"], stamp, body)
+    sig = _sign(os.environ["JSHQ_RELAY_SECRET"], stamp, envelope.encode() + b"\n" + body)
     return {
         "x-relay-envelope": envelope,
         "x-relay-time": stamp,
@@ -112,7 +112,7 @@ def test_happy_path_invokes_parser_and_submits_report(mock_run_parser, mock_subm
     mock_run_parser.assert_called_once_with(SYNTHETIC_RAW)
     (report_arg, base_url_arg, secret_arg), _ = mock_submit.call_args
     assert report_arg["state"] == "ok"
-    assert report_arg["recipient"] == "jobs-abc123@inbound.staging.invalid"
+    assert report_arg["recipient"] == "jobs-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa@inbox.example.invalid"
     assert report_arg["sender"] == "hr@example.test"
     assert report_arg["authenticated"] is True
     assert len(report_arg["event"]) == 64
@@ -141,7 +141,7 @@ def test_parser_timeout_maps_to_502(mock_run):
 
 
 def test_build_report_matches_inbox_api_report_schema():
-    report = relay.build_report(PARSED_OK, "jobs-abc123@inbound.staging.invalid", "hr@example.test", True)
+    report = relay.build_report(PARSED_OK, "jobs-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa@inbox.example.invalid", "hr@example.test", True)
     required = {"recipient", "sender", "authenticated", "event", "fingerprint", "state", "candidates"}
     assert required == set(report.keys())
     assert len(report["event"]) == 64 and all(c in "0123456789abcdef" for c in report["event"])

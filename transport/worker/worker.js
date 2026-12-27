@@ -1,5 +1,6 @@
 // Author: Claude (Claude Code on AI1). Staging-only Cloudflare Email Worker.
 //
+// Contributor: Codex. Synthetic transport interoperability.
 // Cheap edge validation + signed relay of inbound mail to the JSHQ-side
 // relay_service.py (transport/relay_service.py). Does NOT parse MIME, does
 // NOT touch JSHQ's app or database, and trusts nothing from the message
@@ -16,7 +17,7 @@
 // consumer is Workers-Paid functionality and is NOT enabled in this
 // staging template -- see wrangler.toml.example's commented-out binding.
 
-const RECIPIENT_PATTERN = /^jobs-[a-z0-9]{1,64}@inbound\.staging\.invalid$/;
+const RECIPIENT_PATTERN = /^jobs-[a-f0-9]{48}@inbox\.example\.invalid$/;
 const MAX_RAW_BYTES = 512 * 1024; // keep in lock-step with relay_service.py RAW_LIMIT
 
 async function hmacHex(secret, message) {
@@ -29,6 +30,27 @@ async function hmacHex(secret, message) {
   );
   const sig = await crypto.subtle.sign("HMAC", key, message);
   return [...new Uint8Array(sig)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+// Both hops use exact bytes. The first hop also binds the envelope to the message.
+async function deliver(env, envelope, raw) {
+  const stamp = Math.floor(Date.now() / 1000).toString();
+  const prefix = new TextEncoder().encode(stamp + "." + envelope + "\n");
+  const signed = new Uint8Array(prefix.length + raw.length);
+  signed.set(prefix);
+  signed.set(raw, prefix.length);
+  const signature = await hmacHex(env.JSHQ_RELAY_SECRET, signed);
+  return fetch(env.RELAY_BASE_URL + "/relay/inbound", {
+    method: "POST",
+    redirect: "manual",
+    headers: {
+      "content-type": "application/octet-stream",
+      "x-relay-envelope": envelope,
+      "x-relay-time": stamp,
+      "x-relay-signature": signature,
+    },
+    body: raw,
+  });
 }
 
 export default {
@@ -78,20 +100,8 @@ export default {
       sender: message.from.toLowerCase(),
       authenticated,
     });
-    const stamp = Math.floor(Date.now() / 1000).toString();
-    const signature = await hmacHex(env.JSHQ_RELAY_SECRET, new TextEncoder().encode(stamp + "." + raw));
-
     try {
-      const resp = await fetch(env.RELAY_BASE_URL + "/relay/inbound", {
-        method: "POST",
-        headers: {
-          "content-type": "application/octet-stream",
-          "x-relay-envelope": envelope,
-          "x-relay-time": stamp,
-          "x-relay-signature": signature,
-        },
-        body: raw,
-      });
+      const resp = await deliver(env, envelope, raw);
       if (resp.status === 413 || resp.status === 400) {
         // Edge/relay agree the message itself is malformed -- permanent reject.
         message.setReject("Message rejected");
@@ -107,7 +117,7 @@ export default {
       // QUEUE binding is configured (Workers Paid), hand off for async
       // retry instead of losing the message or hard-bouncing a real sender.
       if (env.RETRY_QUEUE) {
-        await env.RETRY_QUEUE.send({ envelope, stamp, raw: Array.from(raw) });
+        await env.RETRY_QUEUE.send({ envelope, raw: Array.from(raw) });
       } else {
         // No paid Queue in this staging template: fail closed with a
         // permanent reject rather than silently dropping mail. Document
@@ -121,19 +131,9 @@ export default {
   // Not enabled in this staging template -- see wrangler.toml.example.
   async queue(batch, env, ctx) {
     for (const msg of batch.messages) {
-      const { envelope, stamp, raw } = msg.body;
-      const sig = await hmacHex(env.JSHQ_RELAY_SECRET, new TextEncoder().encode(stamp + "." + new Uint8Array(raw)));
+      const { envelope, raw } = msg.body;
       try {
-        const resp = await fetch(env.RELAY_BASE_URL + "/relay/inbound", {
-          method: "POST",
-          headers: {
-            "content-type": "application/octet-stream",
-            "x-relay-envelope": envelope,
-            "x-relay-time": stamp,
-            "x-relay-signature": sig,
-          },
-          body: new Uint8Array(raw),
-        });
+        const resp = await deliver(env, envelope, new Uint8Array(raw));
         if (!resp.ok) throw new Error("retry failed: " + resp.status);
         msg.ack();
       } catch {

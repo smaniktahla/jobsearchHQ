@@ -66,3 +66,19 @@ python scripts/smoke_inbox.py
 2. Opaque redirects, region-specific hosts, changing templates, localized headings, mobile forwards and alternative text that partially describes a digest remain unvalidated. The parser never resolves redirects. Unrecognized formats can require manual review or yield no cards.
 3. Description completeness remains heuristic. A silently shortened description can contain both populated headings, and a complete free-form description may lack them. The single synthetic full example cannot establish a real false-positive rate.
 4. Real envelope and forwarding identity, provider delivery, sender verification and operational limits remain outside this functional run. Follow the [engineering record](job-inbox.md) for the pending independent review and launch gates. No production deployment or provider setup was performed.
+
+## Offline interoperability and held-out evaluation · 2026-12-22
+
+Author: Codex
+
+The Worker and relay now use the same synthetic recipient format as the app. Deploy both together in staging if needed. The Worker signs the ASCII timestamp, a period, the exact JSON envelope header, a newline and the original MIME bytes. The relay verifies those bytes. Retries use the same format with a fresh timestamp. No old-format fallback is enabled.
+
+Run `sh scripts/test_relay_sandbox.sh` to build the isolated parser image. With Node 22.12+ and the Python dependencies installed, run `JSHQ_TEST_RELAY_DOCKER=1 python -m pytest -q tests/test_inbox_transport.py`. This runs the actual JavaScript handler with mocked fetch and queue bindings, a Docker parser, and in-process relay and app HTTP clients. A repeated synthetic two-job alert should produce one receipt and two candidates. This does not establish real sender identity, provider header provenance, deployed queue behavior, or real-world parsing accuracy.
+
+### Volunteer and sample handling
+
+1. Treat a Help volunteer message as permission to follow up only. Explain the parsing test, who will inspect the redacted sample, the transfer method, retention and deletion before requesting separate, explicit consent. Do not ask testers to forward live mail to the synthetic endpoint, submit attachments in Help, or grant mailbox access.
+2. Use only samples the contributor can share. Remove identifiers, addresses, message IDs, contact details, trackers, attachments and unique links locally before transfer. Preserve layout, MIME nesting, encodings, repeated listings and source domains with consistent fictional substitutions. Skip any sample that cannot be safely redacted.
+3. Keep the consent record and sample files separate. Use an access-controlled directory outside every checkout. Use opaque filenames such as `case_001.eml`. Independently label expected state and ordered candidates in `expected.json` using the synthetic manifest format. Include multi-job alerts, forwards, negative cases and incomplete descriptions. Freeze labels before running the parser and keep tuning samples separate.
+4. Run `python scripts/measure_inbox_fixtures.py --held-out /private/path/to/corpus` with the isolated image. Record only aggregate results and opaque mismatch IDs. The external label identifies the source directory. It does not establish consent, authenticity or successful redaction. The tool cannot verify those.
+5. Compare exact cards to expected cards and returned cards separately, plus whole-message matches and classification. Inspect misses for false full descriptions and junk. Delete samples according to the agreed retention window. Keep provider routing off pending independent review and the launch requirements in job-inbox.md.
