@@ -48,6 +48,13 @@ def render(kind, url, *, google=False, minutes=30, expires_at=None):
     invite_expiry = (f"Your invitation expires on {datetime.fromtimestamp(expires_at, timezone.utc):%Y-%m-%d at %H:%M UTC}."
                      if expires_at else "Your invitation expires in seven days.")
     copy = {
+        "beta_review": (
+            "New verified beta request | Job Search HQ",
+            "A beta request is ready for review",
+            "Someone confirmed their email address and is waiting for your decision.",
+            "Review beta requests",
+            "Sign in with your admin account to approve, waitlist or decline the request.",
+        ),
         "beta_verify": (
             "Confirm your email for the Job Search HQ beta",
             "Confirm your email",
@@ -106,7 +113,10 @@ def render(kind, url, *, google=False, minutes=30, expires_at=None):
     if kind in billing:
         headline, intro = billing[kind]
         copy[kind] = (headline + " | Job Search HQ", headline, intro, "View your account", "")
-    subject, headline, intro, action, note = copy[kind]
+    return render_branded(url, *copy[kind])
+
+
+def render_branded(url, subject, headline, intro, action, note):
     support = os.getenv("JSHQ_TRANSACTIONAL_REPLY_TO", "")
     support_url = "https://ninjamonkey.dev/#contact"
     logo = os.getenv("JSHQ_TRANSACTIONAL_LOGO_URL", DEFAULT_LOGO)

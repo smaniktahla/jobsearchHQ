@@ -14,7 +14,7 @@ button.onclick=async()=>{
   try {
     const res=await fetch('/api/beta/confirm',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token})});
     if(res.status>=500)throw Error();
-    statusText.textContent=res.ok?'Email verified. Our team will review your request. If approved, you’ll receive a registration link by email.':'This link is invalid, expired or already used.';
+    statusText.textContent=res.ok?'Email verified. Our team will review your request. If approved, you’ll receive a registration link by email.':'If you already confirmed your email, your request is with our team. No further action is needed. Otherwise, this link may have expired. Request a new link below.';
     button.hidden=true;
   } catch {statusText.textContent='We couldn’t confirm your email. Please try again.';button.disabled=false}
 };
