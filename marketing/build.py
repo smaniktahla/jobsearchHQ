@@ -133,11 +133,11 @@ def faq_entries(cfg: dict) -> list[dict]:
         {
             "q": "How do multi-lane resumes and additional search pipelines work?",
             "a": (
-                "You can upload up to three resume variants (Director, Base, and Contract—with custom labels and "
-                "descriptions). The scorer recommends the best lane for each role, and you can override it on any "
-                "job. Alongside your primary daily search, you can configure up to five Additional Job Pipelines "
-                "with separate keywords, job types (Full Time, Contract, Part Time), work arrangements, resume "
-                "lanes, and Tracker dashboard filters."
+                "You can upload up to three distinct resumes with custom labels and descriptions. "
+                "The scorer recommends the best lane for each role, and you can override it for any job. "
+                "Alongside your primary daily search, you can create up to five additional job pipelines. "
+                "Each pipeline can have its own keywords, job type, work arrangement, and resume lane. "
+                "You can filter jobs by pipeline in the Tracker."
             ),
         },
         {
@@ -618,7 +618,7 @@ def build_home(cfg: dict) -> str:
                     <tr data-pipeline-row="primary">
                       <td><strong>VP, Data Platform</strong><br><span style="color:var(--text-muted);font-size:0.8rem;">Northgate Robotics</span></td>
                       <td>Primary</td>
-                      <td>Director</td>
+                      <td>Platform Leadership</td>
                       <td><strong class="score-high">9/10</strong></td>
                       <td><span class="badge badge-available">Open</span></td>
                       <td><span class="badge badge-available">Ready</span></td>
@@ -626,7 +626,7 @@ def build_home(cfg: dict) -> str:
                     <tr data-pipeline-row="contract">
                       <td><strong>ERP Migration Lead (6 mo)</strong><br><span style="color:var(--text-muted);font-size:0.8rem;">Halcyon Grid</span></td>
                       <td>Remote Contract</td>
-                      <td>Contract</td>
+                      <td>ERP Consulting</td>
                       <td><strong class="score-high">8/10</strong></td>
                       <td><span class="badge badge-available">Open</span></td>
                       <td><span class="badge badge-beta">Needs Approval</span></td>
@@ -634,7 +634,7 @@ def build_home(cfg: dict) -> str:
                     <tr data-pipeline-row="primary">
                       <td><strong>Director, Analytics</strong><br><span style="color:var(--text-muted);font-size:0.8rem;">Bluefin Analytics</span></td>
                       <td>Primary</td>
-                      <td>Base</td>
+                      <td>Data Analytics</td>
                       <td><strong class="score-mid">7/10</strong></td>
                       <td><span class="badge badge-planned">Closed</span></td>
                       <td><span class="badge badge-planned">Held</span></td>
@@ -755,7 +755,7 @@ def build_home(cfg: dict) -> str:
           <div class="step-card">
             <div class="step-num">2</div>
             <h3>Score &amp; Sort</h3>
-            <p>Your Fast-tier AI scores every JD on the 0–10 rubric, flags deal-breakers, and assigns the best resume lane.</p>
+            <p>Your Fast-tier AI scores every JD on the 0–10 rubric, flags deal-breakers, and recommends a resume lane you can override for any job.</p>
           </div>
           <div class="step-card">
             <div class="step-num">3</div>
@@ -966,7 +966,7 @@ def build_features(cfg: dict) -> str:
               <tr>
                 <td><strong>Tailored .docx Resumes &amp; Cover Letters</strong></td>
                 <td><span class="badge badge-available">Available</span></td>
-                <td>Up to 3 uploaded resume lanes (Director, Base, Contract—custom labels), built-in ATS template or custom uploaded .docx layout template, optional writing samples for tone, and 3 cover-letter variants (Direct, Consultative, Brief).</td>
+                <td>Upload up to three distinct resumes with custom labels and descriptions. Use the built-in ATS template or upload your own .docx template. Add writing samples to guide the tone and choose from three cover letter styles (Direct, Consultative, Brief).</td>
               </tr>
               <tr>
                 <td><strong>Company &amp; People Research</strong></td>
